@@ -1,0 +1,483 @@
+/* Monochrome Retro Apache / Maison Martin Margiela Rich Editor Styles */
+
+.bdb-editor-shell {
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #000000;
+  border-radius: 0;
+  font-family: "Courier New", Courier, monospace;
+  position: relative;
+}
+
+.bdb-editor-shell.is-disabled {
+  opacity: 0.7;
+}
+
+.bdb-editor-shell.is-dragging {
+  outline: 1px dashed #000000;
+  outline-offset: 2px;
+}
+
+.bdb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Toolbar */
+.bdb-toolbar-wrap {
+  border-bottom: 1px solid #000000;
+  background: #ffffff;
+}
+
+.bdb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 6px;
+  background: #ffffff;
+}
+
+.bdb-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bdb-toolbar-sep {
+  display: inline-block;
+  width: 1px;
+  height: 18px;
+  background: #c0c0c0;
+  margin: 0 3px;
+}
+
+.bdb-tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 5px;
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid transparent;
+  border-radius: 0;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bdb-tb-btn--text {
+  padding: 0 6px;
+  border-color: #999999;
+}
+
+.bdb-tb-btn:hover:not(:disabled) {
+  background: #efefef;
+  border-color: #000000;
+}
+
+.bdb-tb-btn:focus-visible {
+  outline: 1px solid #000000;
+  outline-offset: -1px;
+}
+
+.bdb-tb-btn.is-active {
+  background: #000000;
+  color: #ffffff;
+  border-color: #000000;
+}
+
+.bdb-tb-btn.is-active:hover:not(:disabled) {
+  background: #000000;
+  color: #ffffff;
+}
+
+.bdb-tb-btn:disabled {
+  color: #999999;
+  border-color: transparent;
+  cursor: not-allowed;
+}
+
+.bdb-tb-btn--color {
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 5px;
+}
+
+.bdb-color-letter {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.bdb-color-bar {
+  display: block;
+  width: 12px;
+  height: 3px;
+  border: 1px solid #999999;
+}
+
+.bdb-tb-select {
+  height: 24px;
+  padding: 0 4px;
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #999999;
+  border-radius: 0;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.bdb-tb-select--narrow {
+  max-width: 68px;
+}
+
+.bdb-tb-select--size {
+  max-width: 60px;
+}
+
+.bdb-tb-select:hover:not(:disabled),
+.bdb-tb-select:focus {
+  border-color: #000000;
+  outline: none;
+}
+
+.bdb-tb-select:disabled {
+  color: #999999;
+  cursor: not-allowed;
+}
+
+/* Inline Popovers & Selected Media Bar */
+.bdb-inline-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #ffffff;
+  border-top: 1px solid #000000;
+  font-size: 11px;
+}
+
+.bdb-media-bar {
+  background: #f8f8f8;
+}
+
+.bdb-inline-label {
+  font-weight: 700;
+  color: #000000;
+  white-space: nowrap;
+}
+
+.bdb-inline-input {
+  flex: 1 1 180px;
+  min-width: 120px;
+  height: 24px;
+  padding: 0 6px;
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #000000;
+  border-radius: 0;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+}
+
+.bdb-inline-input--short {
+  flex: 0 1 150px;
+}
+
+.bdb-inline-input:focus {
+  outline: 1px solid #000000;
+  outline-offset: 0;
+}
+
+.bdb-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #000000;
+  border-radius: 0;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.bdb-inline-btn:hover {
+  background: #efefef;
+}
+
+.bdb-inline-btn--primary,
+.bdb-inline-btn.is-active {
+  background: #000000;
+  color: #ffffff;
+}
+
+.bdb-inline-btn--primary:hover,
+.bdb-inline-btn.is-active:hover {
+  background: #222222;
+  color: #ffffff;
+}
+
+.bdb-inline-close {
+  padding: 0 5px;
+  margin-left: auto;
+  border-color: #999999;
+}
+
+.bdb-inline-close:hover {
+  border-color: #000000;
+}
+
+.bdb-inline-error {
+  flex-basis: 100%;
+  color: #b00020;
+  font-size: 11px;
+}
+
+/* Color & Highlight Swatches */
+.bdb-swatch-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.bdb-swatch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  background: #ffffff;
+  border: 1px solid #999999;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.bdb-swatch-btn:hover,
+.bdb-swatch-btn.is-active {
+  border-color: #000000;
+  outline: 1px solid #000000;
+}
+
+.bdb-swatch-chip {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid #000000;
+}
+
+.bdb-color-native-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid #999999;
+  background: #ffffff;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.bdb-color-native-wrap:hover {
+  border-color: #000000;
+}
+
+.bdb-color-native {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid #000000;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Media Selection Controls */
+.bdb-media-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.bdb-media-pipe {
+  color: #999999;
+  user-select: none;
+}
+
+.bdb-alt-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  flex-basis: 100%;
+  padding-top: 4px;
+  border-top: 1px solid #c0c0c0;
+}
+
+/* Status & Drag Banners */
+.bdb-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-top: 1px solid #000000;
+  background: #f5f5f5;
+  color: #000000;
+  font-size: 11px;
+}
+
+.bdb-status-bar--error {
+  background: #ffffff;
+  color: #b00020;
+}
+
+.bdb-drop-banner {
+  padding: 6px 10px;
+  background: #000000;
+  color: #ffffff;
+  font-size: 11px;
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+/* Editable Content Area */
+.bdb-editor-body {
+  background: #ffffff;
+  padding: 14px 16px;
+  min-height: 360px;
+}
+
+.bdb-editor-body .ProseMirror {
+  outline: none;
+  min-height: 332px;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #000000;
+  word-wrap: break-word;
+}
+
+.bdb-editor-body .ProseMirror > *:first-child {
+  margin-top: 0;
+}
+
+.bdb-editor-body .ProseMirror p {
+  margin: 0 0 0.85em 0;
+}
+
+.bdb-editor-body .ProseMirror h1 {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 1em 0 0.5em 0;
+}
+
+.bdb-editor-body .ProseMirror h2 {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0.9em 0 0.45em 0;
+}
+
+.bdb-editor-body .ProseMirror h3 {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0.8em 0 0.4em 0;
+}
+
+.bdb-editor-body .ProseMirror ul,
+.bdb-editor-body .ProseMirror ol {
+  margin: 0 0 0.9em 0;
+  padding-left: 22px;
+}
+
+.bdb-editor-body .ProseMirror li p {
+  margin: 0 0 0.3em 0;
+}
+
+.bdb-editor-body .ProseMirror blockquote {
+  margin: 0.8em 0;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid #000000;
+  color: #333333;
+}
+
+.bdb-editor-body .ProseMirror hr {
+  border: 0;
+  border-top: 1px solid #c0c0c0;
+  margin: 1.1em 0;
+}
+
+.bdb-editor-body .ProseMirror a {
+  color: #0000ee;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.bdb-editor-body .ProseMirror mark {
+  padding: 0 2px;
+}
+
+.bdb-editor-body .ProseMirror img.bdb-image {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.bdb-editor-body .ProseMirror .ProseMirror-selectednode {
+  outline: 2px solid #000000;
+  outline-offset: 2px;
+}
+
+/* Responsive 16:9 Video Wrappers inside Editor (matches ContentViewer) */
+.bdb-editor-body .ProseMirror [data-youtube-video],
+.bdb-editor-body .ProseMirror .bdb-video-embed {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 0.9em 0;
+  background: #000000;
+  border: 1px solid #000000;
+}
+
+.bdb-editor-body .ProseMirror [data-youtube-video] iframe,
+.bdb-editor-body .ProseMirror .bdb-video-embed iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* Placeholder */
+.bdb-editor-body .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: #888888;
+  font-style: italic;
+  pointer-events: none;
+  height: 0;
+}
