@@ -51,23 +51,23 @@ export function RichEditor({
 
     if (!isSupportedImageFile(file)) {
       setUploadError(
-        `Unsupported file "${file.name || 'clipboard'}". Use PNG, JPG, GIF, WebP, or SVG.`,
+        `不支持的文件格式“${file.name || '剪贴板图片'}”，仅支持 PNG、JPG、GIF、WebP 或 SVG。`,
       );
       return;
     }
 
     if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
-      setUploadError(`"${file.name || 'image'}" exceeds the 4 MB upload limit.`);
+      setUploadError(`“${file.name || '图片'}”超过 4 MB 上传限制，请压缩后重试。`);
       return;
     }
 
     setUploadError(null);
-    setUploadingName(file.name || 'image');
+    setUploadingName(file.name || '图片');
 
     try {
       const url = await onUploadImageRef.current(file);
       if (!url) {
-        throw new Error('Upload succeeded without returning an image URL.');
+        throw new Error('上传完成但未返回图片地址。');
       }
 
       const chain = activeEditor.chain().focus();
@@ -87,7 +87,7 @@ export function RichEditor({
       }
       chain.run();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to upload image.';
+      const message = err instanceof Error ? err.message : '图片上传失败，请稍后重试。';
       setUploadError(message);
     } finally {
       setUploadingName(null);
@@ -231,7 +231,7 @@ export function RichEditor({
 
       {isDraggingFile && (
         <div className="bdb-drop-banner" aria-live="polite">
-          Drop PNG, JPG, GIF, WebP, or SVG to upload into archive
+          松开鼠标即可上传 PNG / JPG / GIF / WebP / SVG 图片到归档
         </div>
       )}
 

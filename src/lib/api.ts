@@ -154,11 +154,11 @@ export async function uploadMedia(file: File): Promise<UploadResponse> {
   if (!contentType) {
     throw new ApiError(
       400,
-      'Unsupported file type. Allowed formats: PNG, JPG, GIF, WebP, SVG.',
+      '不支持的文件格式，仅支持 PNG、JPG、GIF、WebP、SVG。',
     );
   }
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new ApiError(413, 'File exceeds 4 MB upload limit.');
+    throw new ApiError(413, '文件超过 4 MB 上传限制。');
   }
 
   const base64 = await fileToBase64(file);

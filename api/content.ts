@@ -8,8 +8,8 @@ import {
 import { getStorage } from './_lib/storage.js';
 import {
   SiteContentSchema,
-  computeSizeKo,
-  type PageItem,
+  computeTreeMetrics,
+  type ArchiveNode,
   type SiteContent,
 } from '../shared/schema.js';
 
@@ -57,31 +57,35 @@ export default async function handler(
       return;
     }
 
-    let prevBySlug = new Map<string, PageItem>();
+    let prevById = new Map<string, ArchiveNode>();
     try {
       const current = await storage.readContent();
-      prevBySlug = new Map(current.pages.map((page) => [page.slug, page]));
+      prevById = new Map(current.nodes.map((node) => [node.id, node]));
     } catch {
-      // No existing content to diff against; treat all pages as updated.
+      // No existing content to diff against; treat all nodes as updated.
     }
 
     const now = new Date().toISOString();
+    const updatedNodes: ArchiveNode[] = parsed.data.nodes.map((node) => {
+      const prev = prevById.get(node.id);
+      const changed =
+        !prev ||
+        prev.html !== node.html ||
+        prev.title !== node.title ||
+        prev.dirName !== node.dirName ||
+        prev.slug !== node.slug ||
+        prev.kind !== node.kind ||
+        prev.parentId !== node.parentId;
+
+      return {
+        ...node,
+        updatedAt: changed ? now : prev.updatedAt,
+      };
+    });
+
     const next: SiteContent = {
       ...parsed.data,
-      pages: parsed.data.pages.map((page) => {
-        const prev = prevBySlug.get(page.slug);
-        const changed =
-          !prev ||
-          prev.html !== page.html ||
-          prev.title !== page.title ||
-          prev.dirName !== page.dirName;
-
-        return {
-          ...page,
-          sizeKo: computeSizeKo(page.html),
-          updatedAt: changed ? now : prev.updatedAt,
-        };
-      }),
+      nodes: computeTreeMetrics(updatedNodes),
     };
 
     try {

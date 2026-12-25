@@ -20,23 +20,23 @@ export const IMAGE_ALIGNS: readonly ImageAlign[] = ['left', 'center', 'right'];
 export const FONT_SIZES = ['11px', '12px', '14px', '16px', '20px', '24px'] as const;
 
 export const FONT_FAMILIES = [
-  { label: 'Mono', value: '"Courier New", Courier, monospace' },
-  { label: 'Sans', value: 'Arial, Helvetica, sans-serif' },
-  { label: 'Serif', value: 'Georgia, "Times New Roman", serif' },
+  { label: '等宽字体', value: '"Courier New", Courier, monospace' },
+  { label: '无衬线', value: 'Arial, Helvetica, sans-serif' },
+  { label: '衬线', value: 'Georgia, "Times New Roman", serif' },
 ] as const;
 
 export const TEXT_COLOR_SWATCHES = [
-  { label: 'Black', value: '#000000' },
-  { label: 'Charcoal', value: '#555555' },
-  { label: 'Archive Grey', value: '#999999' },
-  { label: 'Link Blue', value: '#0000ee' },
-  { label: 'Crimson', value: '#b00020' },
-  { label: 'Forest', value: '#1b5e20' },
+  { label: '黑色', value: '#000000' },
+  { label: '深灰', value: '#555555' },
+  { label: '归档灰', value: '#999999' },
+  { label: '链接蓝', value: '#0000ee' },
+  { label: '深红', value: '#b00020' },
+  { label: '墨绿', value: '#1b5e20' },
 ] as const;
 
 export const HIGHLIGHT_SWATCHES = [
-  { label: 'Yellow', value: '#fff59d' },
-  { label: 'Grey', value: '#ececec' },
+  { label: '荧光黄', value: '#fff59d' },
+  { label: '归档灰', value: '#ececec' },
 ] as const;
 
 export const ACCEPTED_IMAGE_MIME_TYPES = [
@@ -321,7 +321,7 @@ export function parseTimeToSeconds(raw: string | null): number {
 export function parseVideoUrl(rawInput: string): ParsedVideoUrl {
   const trimmed = rawInput.trim();
   if (!trimmed) {
-    return { kind: 'invalid', error: 'Enter a YouTube, Vimeo, or Bilibili URL.' };
+    return { kind: 'invalid', error: '请输入 YouTube、Vimeo 或 Bilibili 视频链接。' };
   }
 
   const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
@@ -330,7 +330,7 @@ export function parseVideoUrl(rawInput: string): ParsedVideoUrl {
   try {
     url = new URL(withProtocol);
   } catch {
-    return { kind: 'invalid', error: 'Invalid URL format.' };
+    return { kind: 'invalid', error: '链接格式无效，请检查后重试。' };
   }
 
   const host = url.hostname.toLowerCase();
@@ -359,7 +359,7 @@ export function parseVideoUrl(rawInput: string): ParsedVideoUrl {
     }
 
     if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
-      return { kind: 'invalid', error: 'Could not extract a valid YouTube video ID.' };
+      return { kind: 'invalid', error: '无法识别有效的 YouTube 视频 ID。' };
     }
 
     const hashTime = url.hash ? new URLSearchParams(url.hash.replace(/^#/, '')).get('t') : null;
@@ -395,7 +395,7 @@ export function parseVideoUrl(rawInput: string): ParsedVideoUrl {
     }
 
     if (!videoId || !/^\d+$/.test(videoId)) {
-      return { kind: 'invalid', error: 'Could not extract a valid Vimeo video ID.' };
+      return { kind: 'invalid', error: '无法识别有效的 Vimeo 视频 ID。' };
     }
 
     const embedSrc = hashParam
@@ -427,7 +427,7 @@ export function parseVideoUrl(rawInput: string): ParsedVideoUrl {
     if (!bvid || !/^BV[0-9A-Za-z]{6,}$/.test(bvid)) {
       return {
         kind: 'invalid',
-        error: 'Could not extract a Bilibili BV ID (e.g. bilibili.com/video/BV...).',
+        error: '无法识别有效的 Bilibili BV 号（例如 bilibili.com/video/BV...）。',
       };
     }
 
@@ -456,7 +456,7 @@ export function parseVideoUrl(rawInput: string): ParsedVideoUrl {
 
   return {
     kind: 'invalid',
-    error: 'Unsupported host. Use a YouTube, Vimeo, or Bilibili URL.',
+    error: '暂不支持该网站，请粘贴 YouTube、Vimeo 或 Bilibili 视频链接。',
   };
 }
 
@@ -515,7 +515,7 @@ export function createEditorExtensions() {
     }),
     VideoEmbed,
     Placeholder.configure({
-      placeholder: 'Write archive entry, paste or drop images/GIFs, or embed video...',
+      placeholder: '在此输入正文，或直接拖拽/粘贴图片与 GIF...',
     }),
   ];
 }

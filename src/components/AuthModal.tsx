@@ -3,12 +3,14 @@ import { ApiError, login, type StorageMode } from '../lib/api';
 
 export interface AuthModalProps {
   isOpen: boolean;
+  siteTitle?: string;
   onClose: () => void;
   onAuthenticated: (mode: StorageMode) => void;
 }
 
 export function AuthModal({
   isOpen,
+  siteTitle = 'bracketdotbracket',
   onClose,
   onAuthenticated,
 }: AuthModalProps) {
@@ -56,11 +58,11 @@ export function AuthModal({
       onAuthenticated(result.mode);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        setError(err.message || '401 Unauthorized');
+        setError('401 未授权：密码错误');
       } else if (err instanceof Error) {
-        setError(err.message);
+        setError(`验证失败：${err.message}`);
       } else {
-        setError('401 Unauthorized');
+        setError('401 未授权：密码错误');
       }
       inputRef.current?.select();
     } finally {
@@ -85,13 +87,13 @@ export function AuthModal({
         aria-labelledby="auth-dialog-title"
       >
         <div className="auth-titlebar">
-          <span id="auth-dialog-title">HTTP 401 // ARCHIVE ACCESS</span>
+          <span id="auth-dialog-title">HTTP 401 // 档案室编辑权限</span>
           <button
             type="button"
             className="auth-close-btn"
             onClick={onClose}
             disabled={submitting}
-            aria-label="Close authentication dialog"
+            aria-label="关闭验证窗口"
           >
             [×]
           </button>
@@ -99,10 +101,10 @@ export function AuthModal({
 
         <form className="auth-body" onSubmit={handleSubmit}>
           <p className="auth-realm">
-            Realm: <strong>bracketdotbracket</strong>
+            站点: <strong>{siteTitle}</strong>
           </p>
           <label className="auth-label" htmlFor="bdb-archive-key">
-            Archive Key:
+            请输入编辑密码:
           </label>
           <input
             ref={inputRef}
@@ -128,7 +130,7 @@ export function AuthModal({
               className="retro-btn retro-btn-primary"
               disabled={submitting || !password}
             >
-              {submitting ? '[ Verifying... ]' : '[ Authenticate ]'}
+              {submitting ? '[ 验证中... ]' : '[ 确认进入 ]'}
             </button>
             <button
               type="button"
@@ -136,7 +138,7 @@ export function AuthModal({
               onClick={onClose}
               disabled={submitting}
             >
-              [ Cancel ]
+              [ 取消 ]
             </button>
           </div>
         </form>

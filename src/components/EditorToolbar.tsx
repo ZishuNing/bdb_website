@@ -44,6 +44,12 @@ import {
 
 type ActivePopover = 'none' | 'link' | 'image-url' | 'video' | 'color' | 'highlight';
 
+const IMAGE_ALIGN_LABELS: Record<ImageAlign, string> = {
+  left: '左对齐',
+  center: '居中',
+  right: '右对齐',
+};
+
 export interface EditorToolbarProps {
   editor: Editor | null;
   disabled?: boolean;
@@ -66,19 +72,19 @@ export function EditorToolbar({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [popover, setPopover] = useState<ActivePopover>('none');
 
-  // Link bar state
+  // 链接弹窗状态
   const [linkUrl, setLinkUrl] = useState('');
 
-  // Image URL bar state
+  // 图片链接弹窗状态
   const [imageUrl, setImageUrl] = useState('');
   const [imageAlt, setImageAlt] = useState('');
   const [imageUrlError, setImageUrlError] = useState<string | null>(null);
 
-  // Video bar state
+  // 视频嵌入弹窗状态
   const [videoUrl, setVideoUrl] = useState('');
   const [videoError, setVideoError] = useState<string | null>(null);
 
-  // Selected image alt editor state
+  // 已选图片说明文字（Alt）编辑状态
   const [editingAlt, setEditingAlt] = useState(false);
   const [selectedAltDraft, setSelectedAltDraft] = useState('');
 
@@ -87,7 +93,7 @@ export function EditorToolbar({
   const imageAttrs = isImageSelected && editor ? editor.getAttributes('image') : {};
   const selectedImageSrc = typeof imageAttrs.src === 'string' ? imageAttrs.src : '';
 
-  // Reset transient popovers when switching pages
+  // 切换页面时关闭临时浮层
   useEffect(() => {
     setPopover('none');
     setEditingAlt(false);
@@ -95,7 +101,7 @@ export function EditorToolbar({
     setImageUrlError(null);
   }, [resetSignal]);
 
-  // Reset alt editor when image is deselected or a different image is selected
+  // 取消选中图片或切换到其他图片时关闭说明文字编辑
   useEffect(() => {
     setEditingAlt(false);
   }, [isImageSelected, selectedImageSrc]);
@@ -105,6 +111,7 @@ export function EditorToolbar({
   }
 
   const isDisabled = disabled || Boolean(uploadingName);
+
   const currentImageWidth: ImageWidth =
     imageAttrs.width === '25%' ||
     imageAttrs.width === '50%' ||
@@ -243,7 +250,7 @@ export function EditorToolbar({
     if (!editor) return;
     const normalized = normalizeHref(imageUrl);
     if (!normalized) {
-      setImageUrlError('Enter a valid image or GIF URL.');
+      setImageUrlError('请输入有效的图片或 GIF 链接。');
       return;
     }
     editor
@@ -319,13 +326,14 @@ export function EditorToolbar({
 
   return (
     <div className="bdb-toolbar-wrap">
-      <div className="bdb-toolbar" role="toolbar" aria-label="Rich text formatting">
-        {/* Undo / Redo */}
+      <div className="bdb-toolbar" role="toolbar" aria-label="富文本格式工具栏">
+        {/* 撤销 / 重做 */}
         <div className="bdb-toolbar-group">
           <button
             type="button"
             className="bdb-tb-btn"
-            title="Undo (Ctrl+Z)"
+            title="撤销 (Ctrl+Z)"
+            aria-label="撤销"
             disabled={isDisabled || !editor.can().undo()}
             onClick={() => editor.chain().focus().undo().run()}
           >
@@ -334,7 +342,8 @@ export function EditorToolbar({
           <button
             type="button"
             className="bdb-tb-btn"
-            title="Redo (Ctrl+Y)"
+            title="重做 (Ctrl+Y)"
+            aria-label="重做"
             disabled={isDisabled || !editor.can().redo()}
             onClick={() => editor.chain().focus().redo().run()}
           >
@@ -344,26 +353,26 @@ export function EditorToolbar({
 
         <span className="bdb-toolbar-sep" aria-hidden="true" />
 
-        {/* Block style, Font family, Font size */}
+        {/* 段落样式、字体、字号 */}
         <div className="bdb-toolbar-group">
           <select
             className="bdb-tb-select"
-            aria-label="Block style"
-            title="Block style"
+            aria-label="段落样式"
+            title="段落样式"
             disabled={isDisabled}
             value={currentBlockValue}
             onChange={handleBlockChange}
           >
-            <option value="p">Paragraph</option>
-            <option value="h1">Heading 1</option>
-            <option value="h2">Heading 2</option>
-            <option value="h3">Heading 3</option>
+            <option value="p">正文</option>
+            <option value="h1">一级标题</option>
+            <option value="h2">二级标题</option>
+            <option value="h3">三级标题</option>
           </select>
 
           <select
             className="bdb-tb-select bdb-tb-select--narrow"
-            aria-label="Font family"
-            title="Font family"
+            aria-label="字体"
+            title="字体"
             disabled={isDisabled}
             value={currentFontFamily}
             onChange={handleFontFamilyChange}
@@ -377,13 +386,13 @@ export function EditorToolbar({
 
           <select
             className="bdb-tb-select bdb-tb-select--size"
-            aria-label="Font size"
-            title="Font size"
+            aria-label="字号"
+            title="字号"
             disabled={isDisabled}
             value={currentFontSize}
             onChange={handleFontSizeChange}
           >
-            <option value="">Size</option>
+            <option value="">字号/默认</option>
             {FONT_SIZES.map((size) => (
               <option key={size} value={size}>
                 {size}
@@ -394,12 +403,13 @@ export function EditorToolbar({
 
         <span className="bdb-toolbar-sep" aria-hidden="true" />
 
-        {/* Inline formatting */}
+        {/* 行内样式 */}
         <div className="bdb-toolbar-group">
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive('bold') ? ' is-active' : ''}`}
-            title="Bold (Ctrl+B)"
+            title="加粗 (Ctrl+B)"
+            aria-label="加粗"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().toggleBold().run()}
           >
@@ -408,7 +418,8 @@ export function EditorToolbar({
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive('italic') ? ' is-active' : ''}`}
-            title="Italic (Ctrl+I)"
+            title="斜体 (Ctrl+I)"
+            aria-label="斜体"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().toggleItalic().run()}
           >
@@ -417,7 +428,8 @@ export function EditorToolbar({
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive('underline') ? ' is-active' : ''}`}
-            title="Underline (Ctrl+U)"
+            title="下划线 (Ctrl+U)"
+            aria-label="下划线"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().toggleUnderline().run()}
           >
@@ -426,7 +438,8 @@ export function EditorToolbar({
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive('strike') ? ' is-active' : ''}`}
-            title="Strikethrough"
+            title="删除线"
+            aria-label="删除线"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().toggleStrike().run()}
           >
@@ -436,12 +449,13 @@ export function EditorToolbar({
 
         <span className="bdb-toolbar-sep" aria-hidden="true" />
 
-        {/* Color & Highlight */}
+        {/* 文字颜色与高亮 */}
         <div className="bdb-toolbar-group">
           <button
             type="button"
             className={`bdb-tb-btn bdb-tb-btn--color${popover === 'color' ? ' is-active' : ''}`}
-            title="Text color"
+            title="文字颜色"
+            aria-label="文字颜色"
             disabled={isDisabled}
             onClick={() => togglePopover('color')}
           >
@@ -455,7 +469,8 @@ export function EditorToolbar({
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive('highlight') || popover === 'highlight' ? ' is-active' : ''}`}
-            title="Highlight"
+            title="文字高亮"
+            aria-label="文字高亮"
             disabled={isDisabled}
             onClick={() => togglePopover('highlight')}
           >
@@ -465,12 +480,13 @@ export function EditorToolbar({
 
         <span className="bdb-toolbar-sep" aria-hidden="true" />
 
-        {/* Alignment */}
+        {/* 对齐方式 */}
         <div className="bdb-toolbar-group">
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive({ textAlign: 'left' }) ? ' is-active' : ''}`}
-            title="Align left"
+            title="左对齐"
+            aria-label="左对齐"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().setTextAlign('left').run()}
           >
@@ -479,7 +495,8 @@ export function EditorToolbar({
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive({ textAlign: 'center' }) ? ' is-active' : ''}`}
-            title="Align center"
+            title="居中"
+            aria-label="居中"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().setTextAlign('center').run()}
           >
@@ -488,7 +505,8 @@ export function EditorToolbar({
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive({ textAlign: 'right' }) ? ' is-active' : ''}`}
-            title="Align right"
+            title="右对齐"
+            aria-label="右对齐"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().setTextAlign('right').run()}
           >
@@ -498,12 +516,13 @@ export function EditorToolbar({
 
         <span className="bdb-toolbar-sep" aria-hidden="true" />
 
-        {/* Lists, Quote, HR */}
+        {/* 列表、引用、分割线 */}
         <div className="bdb-toolbar-group">
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive('bulletList') ? ' is-active' : ''}`}
-            title="Bullet list"
+            title="无序列表"
+            aria-label="无序列表"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().toggleBulletList().run()}
           >
@@ -512,7 +531,8 @@ export function EditorToolbar({
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive('orderedList') ? ' is-active' : ''}`}
-            title="Ordered list"
+            title="有序列表"
+            aria-label="有序列表"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().toggleOrderedList().run()}
           >
@@ -521,7 +541,8 @@ export function EditorToolbar({
           <button
             type="button"
             className={`bdb-tb-btn${editor.isActive('blockquote') ? ' is-active' : ''}`}
-            title="Blockquote"
+            title="引用"
+            aria-label="引用"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().toggleBlockquote().run()}
           >
@@ -530,7 +551,8 @@ export function EditorToolbar({
           <button
             type="button"
             className="bdb-tb-btn"
-            title="Horizontal rule"
+            title="分割线"
+            aria-label="分割线"
             disabled={isDisabled}
             onClick={() => editor.chain().focus().setHorizontalRule().run()}
           >
@@ -540,28 +562,28 @@ export function EditorToolbar({
 
         <span className="bdb-toolbar-sep" aria-hidden="true" />
 
-        {/* Link, Image/GIF, Video */}
+        {/* 链接、上传图片/GIF、图片链接、插入视频 */}
         <div className="bdb-toolbar-group">
           <button
             type="button"
             className={`bdb-tb-btn bdb-tb-btn--text${editor.isActive('link') || popover === 'link' ? ' is-active' : ''}`}
-            title="Insert or edit link"
+            title="插入或编辑链接"
             disabled={isDisabled}
             onClick={() => togglePopover('link')}
           >
             <Link2 size={13} strokeWidth={1.75} />
-            <span>Link</span>
+            <span>链接</span>
           </button>
 
           <button
             type="button"
             className="bdb-tb-btn bdb-tb-btn--text"
-            title="Upload PNG, JPG, GIF, WebP, or SVG"
+            title="上传 PNG、JPG、GIF、WebP 或 SVG"
             disabled={isDisabled}
             onClick={() => fileInputRef.current?.click()}
           >
             <ImagePlus size={13} strokeWidth={1.75} />
-            <span>Image/GIF</span>
+            <span>上传图片/GIF</span>
           </button>
           <input
             ref={fileInputRef}
@@ -577,30 +599,30 @@ export function EditorToolbar({
           <button
             type="button"
             className={`bdb-tb-btn bdb-tb-btn--text${popover === 'image-url' ? ' is-active' : ''}`}
-            title="Insert image or GIF by URL"
+            title="通过链接插入图片或 GIF"
             disabled={isDisabled}
             onClick={() => togglePopover('image-url')}
           >
-            <span>Img URL</span>
+            <span>图片链接</span>
           </button>
 
           <button
             type="button"
             className={`bdb-tb-btn bdb-tb-btn--text${popover === 'video' ? ' is-active' : ''}`}
-            title="Embed YouTube, Vimeo, or Bilibili video"
+            title="插入 YouTube、Vimeo 或 Bilibili 视频"
             disabled={isDisabled}
             onClick={() => togglePopover('video')}
           >
             <Video size={13} strokeWidth={1.75} />
-            <span>+ Video</span>
+            <span>插入视频</span>
           </button>
         </div>
       </div>
 
-      {/* Inline Popover: Text Color */}
+      {/* 行内浮层：文字颜色 */}
       {popover === 'color' && (
-        <div className="bdb-inline-bar" role="region" aria-label="Text color picker">
-          <span className="bdb-inline-label">Color:</span>
+        <div className="bdb-inline-bar" role="region" aria-label="文字颜色选择">
+          <span className="bdb-inline-label">文字颜色:</span>
           <div className="bdb-swatch-row">
             {TEXT_COLOR_SWATCHES.map((swatch) => (
               <button
@@ -608,6 +630,7 @@ export function EditorToolbar({
                 type="button"
                 className={`bdb-swatch-btn${currentColor.toLowerCase() === swatch.value ? ' is-active' : ''}`}
                 title={`${swatch.label} (${swatch.value})`}
+                aria-label={swatch.label}
                 onClick={() => {
                   editor.chain().focus().setColor(swatch.value).run();
                   setPopover('none');
@@ -616,11 +639,12 @@ export function EditorToolbar({
                 <span className="bdb-swatch-chip" style={{ backgroundColor: swatch.value }} />
               </button>
             ))}
-            <label className="bdb-color-native-wrap" title="Custom color">
-              <span>Custom</span>
+            <label className="bdb-color-native-wrap" title="自定义颜色">
+              <span>自定义</span>
               <input
                 type="color"
                 className="bdb-color-native"
+                aria-label="自定义文字颜色"
                 value={/^#[0-9a-f]{6}$/i.test(currentColor) ? currentColor : '#000000'}
                 onChange={(e) => {
                   editor.chain().focus().setColor(e.target.value).run();
@@ -636,12 +660,13 @@ export function EditorToolbar({
               setPopover('none');
             }}
           >
-            Reset
+            清除颜色
           </button>
           <button
             type="button"
             className="bdb-inline-btn bdb-inline-close"
-            title="Close"
+            title="关闭"
+            aria-label="关闭"
             onClick={() => setPopover('none')}
           >
             <X size={12} />
@@ -649,10 +674,10 @@ export function EditorToolbar({
         </div>
       )}
 
-      {/* Inline Popover: Highlight */}
+      {/* 行内浮层：文字高亮 */}
       {popover === 'highlight' && (
-        <div className="bdb-inline-bar" role="region" aria-label="Highlight color picker">
-          <span className="bdb-inline-label">Highlight:</span>
+        <div className="bdb-inline-bar" role="region" aria-label="文字高亮选择">
+          <span className="bdb-inline-label">文字高亮:</span>
           <div className="bdb-swatch-row">
             {HIGHLIGHT_SWATCHES.map((swatch) => (
               <button
@@ -677,12 +702,13 @@ export function EditorToolbar({
               setPopover('none');
             }}
           >
-            Clear
+            清除高亮
           </button>
           <button
             type="button"
             className="bdb-inline-btn bdb-inline-close"
-            title="Close"
+            title="关闭"
+            aria-label="关闭"
             onClick={() => setPopover('none')}
           >
             <X size={12} />
@@ -690,49 +716,48 @@ export function EditorToolbar({
         </div>
       )}
 
-      {/* Inline Popover: Link */}
+      {/* 行内浮层：链接 */}
       {popover === 'link' && (
         <form className="bdb-inline-bar" onSubmit={handleApplyLink} onKeyDown={handleInlineKeyDown}>
-          <span className="bdb-inline-label">Link URL:</span>
+          <span className="bdb-inline-label">链接地址:</span>
           <input
             type="text"
             className="bdb-inline-input"
-            placeholder="https://example.com"
+            placeholder="输入网页链接，如 https://example.com"
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
             autoFocus
           />
           <button type="submit" className="bdb-inline-btn bdb-inline-btn--primary">
-            Apply
+            确定
           </button>
           {editor.isActive('link') && (
             <button type="button" className="bdb-inline-btn" onClick={handleRemoveLink}>
-              Remove
+              移除链接
             </button>
           )}
           <button
             type="button"
-            className="bdb-inline-btn bdb-inline-close"
-            title="Close"
+            className="bdb-inline-btn"
             onClick={() => setPopover('none')}
           >
-            <X size={12} />
+            取消
           </button>
         </form>
       )}
 
-      {/* Inline Popover: Image by URL */}
+      {/* 行内浮层：图片链接 */}
       {popover === 'image-url' && (
         <form
           className="bdb-inline-bar"
           onSubmit={handleInsertImageUrl}
           onKeyDown={handleInlineKeyDown}
         >
-          <span className="bdb-inline-label">Image URL:</span>
+          <span className="bdb-inline-label">图片链接:</span>
           <input
             type="text"
             className="bdb-inline-input"
-            placeholder="https://.../archive.gif"
+            placeholder="粘贴图片或 GIF 链接，如 https://.../archive.gif"
             value={imageUrl}
             onChange={(e) => {
               setImageUrl(e.target.value);
@@ -743,37 +768,36 @@ export function EditorToolbar({
           <input
             type="text"
             className="bdb-inline-input bdb-inline-input--short"
-            placeholder="Alt text (optional)"
+            placeholder="说明文字（可选）"
             value={imageAlt}
             onChange={(e) => setImageAlt(e.target.value)}
           />
           <button type="submit" className="bdb-inline-btn bdb-inline-btn--primary">
-            Insert
+            确定
           </button>
           <button
             type="button"
-            className="bdb-inline-btn bdb-inline-close"
-            title="Close"
+            className="bdb-inline-btn"
             onClick={() => setPopover('none')}
           >
-            <X size={12} />
+            取消
           </button>
           {imageUrlError && <span className="bdb-inline-error">{imageUrlError}</span>}
         </form>
       )}
 
-      {/* Inline Popover: Unified Video Embed (YouTube / Vimeo / Bilibili) */}
+      {/* 行内浮层：统一视频嵌入（YouTube / Vimeo / Bilibili） */}
       {popover === 'video' && (
         <form
           className="bdb-inline-bar"
           onSubmit={handleInsertVideo}
           onKeyDown={handleInlineKeyDown}
         >
-          <span className="bdb-inline-label">Video URL:</span>
+          <span className="bdb-inline-label">视频链接:</span>
           <input
             type="text"
             className="bdb-inline-input"
-            placeholder="YouTube, Vimeo, or Bilibili URL"
+            placeholder="粘贴 YouTube / Vimeo / Bilibili 视频链接"
             value={videoUrl}
             onChange={(e) => {
               setVideoUrl(e.target.value);
@@ -782,33 +806,33 @@ export function EditorToolbar({
             autoFocus
           />
           <button type="submit" className="bdb-inline-btn bdb-inline-btn--primary">
-            Embed
+            确定
           </button>
           <button
             type="button"
-            className="bdb-inline-btn bdb-inline-close"
-            title="Close"
+            className="bdb-inline-btn"
             onClick={() => setPopover('none')}
           >
-            <X size={12} />
+            取消
           </button>
           {videoError && <span className="bdb-inline-error">{videoError}</span>}
         </form>
       )}
 
-      {/* Upload status / error strip */}
+      {/* 上传进度 / 错误提示条 */}
       {uploadingName && (
         <div className="bdb-status-bar" role="status" aria-live="polite">
-          Uploading {uploadingName}...
+          正在上传 {uploadingName}...
         </div>
       )}
       {uploadError && (
         <div className="bdb-status-bar bdb-status-bar--error" role="alert">
-          <span>Upload error: {uploadError}</span>
+          <span>上传失败：{uploadError}</span>
           <button
             type="button"
             className="bdb-inline-btn bdb-inline-close"
-            title="Dismiss error"
+            title="关闭提示"
+            aria-label="关闭提示"
             onClick={onDismissUploadError}
           >
             <X size={12} />
@@ -816,10 +840,10 @@ export function EditorToolbar({
         </div>
       )}
 
-      {/* Selected Image Control Bar */}
+      {/* 已选图片控制条 */}
       {isImageSelected && !disabled && (
-        <div className="bdb-inline-bar bdb-media-bar" role="region" aria-label="Image controls">
-          <span className="bdb-inline-label">Image:</span>
+        <div className="bdb-inline-bar bdb-media-bar" role="region" aria-label="图片设置">
+          <span className="bdb-inline-label">图片:</span>
           <div className="bdb-media-group">
             {IMAGE_WIDTHS.map((w) => (
               <button
@@ -843,7 +867,7 @@ export function EditorToolbar({
                 className={`bdb-inline-btn${currentImageAlign === a ? ' is-active' : ''}`}
                 onClick={() => handleSetImageAlign(a)}
               >
-                {a.charAt(0).toUpperCase() + a.slice(1)}
+                {IMAGE_ALIGN_LABELS[a]}
               </button>
             ))}
           </div>
@@ -856,43 +880,48 @@ export function EditorToolbar({
               className={`bdb-inline-btn${editingAlt ? ' is-active' : ''}`}
               onClick={handleOpenAltEditor}
             >
-              Alt
+              说明文字
             </button>
             <button type="button" className="bdb-inline-btn" onClick={handleRemoveSelectedNode}>
-              Remove
+              删除
             </button>
           </div>
           {editingAlt && (
-            <form className="bdb-alt-form" onSubmit={handleApplyAlt} onKeyDown={handleInlineKeyDown}>
+            <form
+              className="bdb-alt-form"
+              onSubmit={handleApplyAlt}
+              onKeyDown={handleInlineKeyDown}
+            >
+              <span className="bdb-inline-label">说明文字:</span>
               <input
                 type="text"
                 className="bdb-inline-input bdb-inline-input--short"
-                placeholder="Describe image..."
+                placeholder="输入图片说明文字（Alt）..."
                 value={selectedAltDraft}
                 onChange={(e) => setSelectedAltDraft(e.target.value)}
                 autoFocus
               />
               <button type="submit" className="bdb-inline-btn bdb-inline-btn--primary">
-                Save Alt
+                确定
               </button>
               <button
                 type="button"
                 className="bdb-inline-btn"
                 onClick={() => setEditingAlt(false)}
               >
-                Cancel
+                取消
               </button>
             </form>
           )}
         </div>
       )}
 
-      {/* Selected Video Control Bar */}
+      {/* 已选视频控制条 */}
       {isVideoSelected && !disabled && (
-        <div className="bdb-inline-bar bdb-media-bar" role="region" aria-label="Video controls">
-          <span className="bdb-inline-label">Video embed selected:</span>
+        <div className="bdb-inline-bar bdb-media-bar" role="region" aria-label="视频设置">
+          <span className="bdb-inline-label">已选视频:</span>
           <button type="button" className="bdb-inline-btn" onClick={handleRemoveSelectedNode}>
-            Remove
+            删除视频
           </button>
         </div>
       )}

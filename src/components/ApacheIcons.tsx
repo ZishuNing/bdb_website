@@ -115,3 +115,78 @@ export function OpenFolderIcon({ className = 'apache-icon' }: IconProps) {
     </svg>
   );
 }
+
+/**
+ * Classic 1990s Apache white folded-corner page icon for inactive page items inside subfolders.
+ */
+export function DocumentIcon({ className = 'apache-icon' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width="18"
+      height="16"
+      viewBox="0 0 18 16"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {/* Page white body */}
+      <rect x="4" y="2" width="7" height="12" fill="#ffffff" />
+      <rect x="11" y="5" width="3" height="9" fill="#ffffff" />
+      {/* Outer outline */}
+      <rect x="3" y="1" width="8" height="1" fill="#444444" />
+      <rect x="3" y="2" width="1" height="12" fill="#444444" />
+      <rect x="3" y="14" width="12" height="1" fill="#444444" />
+      <rect x="14" y="5" width="1" height="9" fill="#444444" />
+      {/* Folded top-right dog-ear corner */}
+      <rect x="11" y="2" width="1" height="3" fill="#444444" />
+      <rect x="11" y="4" width="3" height="1" fill="#444444" />
+      <rect x="12" y="2" width="1" height="1" fill="#666666" />
+      <rect x="13" y="3" width="1" height="1" fill="#666666" />
+      <rect x="12" y="3" width="1" height="1" fill="#e6e6e6" />
+      {/* Pixel text lines */}
+      <rect x="5" y="6" width="7" height="1" fill="#888888" />
+      <rect x="5" y="8" width="7" height="1" fill="#888888" />
+      <rect x="5" y="10" width="5" height="1" fill="#aaaaaa" />
+      <rect x="5" y="12" width="6" height="1" fill="#aaaaaa" />
+    </svg>
+  );
+}
+
+/**
+ * Active folded-corner document icon for the currently open page inside a subfolder.
+ */
+export function ActiveDocumentIcon({ className = 'apache-icon' }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width="18"
+      height="16"
+      viewBox="0 0 18 16"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {/* Crisp white body with subtle archive tint & bold black outline */}
+      <rect x="4" y="2" width="7" height="12" fill="#f4f4f4" />
+      <rect x="11" y="5" width="3" height="9" fill="#f4f4f4" />
+      {/* Sharp black outline */}
+      <rect x="3" y="1" width="8" height="1" fill="#000000" />
+      <rect x="3" y="2" width="1" height="12" fill="#000000" />
+      <rect x="3" y="14" width="12" height="1" fill="#000000" />
+      <rect x="14" y="5" width="1" height="9" fill="#000000" />
+      {/* Solid black dog-ear corner to mark active document */}
+      <rect x="11" y="2" width="1" height="3" fill="#000000" />
+      <rect x="11" y="4" width="3" height="1" fill="#000000" />
+      <rect x="12" y="2" width="1" height="2" fill="#000000" />
+      <rect x="13" y="3" width="1" height="1" fill="#000000" />
+      {/* Bold black text lines */}
+      <rect x="5" y="6" width="7" height="1" fill="#000000" />
+      <rect x="5" y="8" width="7" height="1" fill="#000000" />
+      <rect x="5" y="10" width="5" height="1" fill="#333333" />
+      <rect x="5" y="12" width="6" height="1" fill="#333333" />
+    </svg>
+  );
+}

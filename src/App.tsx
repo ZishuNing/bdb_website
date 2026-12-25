@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'wouter';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'wouter';
 import {
-  computeSizeKo,
-  type PageItem,
+  computeTreeMetrics,
+  findNodeByPath,
+  getAncestors,
+  getChildren,
+  getDescendantIds,
+  getNodePath,
+  slugifySegment,
+  type ArchiveNode,
+  type ArchiveNodeKind,
   type SiteContent,
 } from '../shared/schema';
 import { AuthModal } from './components/AuthModal';
@@ -21,39 +28,64 @@ import {
 } from './lib/api';
 import { DEFAULT_SITE_CONTENT } from './lib/fallbackContent';
 
-interface PageDraft {
-  html?: string;
-  title?: string;
-}
-
-interface SiteMetaDraft {
-  siteTitle?: string;
-  serverSignature?: string;
-}
-
 type SyncState =
   | { kind: 'idle' }
   | { kind: 'syncing' }
   | { kind: 'saved'; message: string }
   | { kind: 'error'; message: string };
 
-function resolveSlugFromPath(pathname: string, pages: PageItem[]): string {
-  const clean = pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-  if (!clean || clean === 'index') {
-    return (
-      pages.find((page) => page.slug === 'index')?.slug ??
-      pages[0]?.slug ??
-      'index'
-    );
+function areNodeCoreFieldsEqual(a: ArchiveNode, b: ArchiveNode): boolean {
+  return (
+    a.id === b.id &&
+    a.slug === b.slug &&
+    a.dirName === b.dirName &&
+    a.title === b.title &&
+    a.kind === b.kind &&
+    a.parentId === b.parentId &&
+    a.html === b.html
+  );
+}
+
+function areSiteContentsEqual(a: SiteContent, b: SiteContent): boolean {
+  if (
+    a.siteTitle !== b.siteTitle ||
+    a.serverSignature !== b.serverSignature ||
+    a.nodes.length !== b.nodes.length
+  ) {
+    return false;
   }
-  const matched = pages.find((page) => page.slug.toLowerCase() === clean);
-  return matched?.slug ?? pages[0]?.slug ?? 'index';
+  for (let i = 0; i < a.nodes.length; i += 1) {
+    if (!areNodeCoreFieldsEqual(a.nodes[i], b.nodes[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function createUniqueNodeId(
+  slug: string,
+  parentId: string | null,
+  existingNodes: readonly ArchiveNode[],
+): string {
+  const used = new Set(existingNodes.map((node) => node.id));
+  if (!used.has(slug)) return slug;
+
+  const base = parentId ? `${parentId}-${slug}` : slug;
+  const trimmedBase = base.slice(0, 56);
+  if (!used.has(trimmedBase)) return trimmedBase;
+
+  let suffix = 2;
+  while (used.has(`${trimmedBase}-${suffix}`)) {
+    suffix += 1;
+  }
+  return `${trimmedBase}-${suffix}`;
 }
 
 export function App() {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
 
   const [savedContent, setSavedContent] = useState<SiteContent | null>(null);
+  const [draftContent, setDraftContent] = useState<SiteContent | null>(null);
   const [storageMode, setStorageMode] = useState<StorageMode>('local');
   const [isLoading, setIsLoading] = useState(true);
 
@@ -61,10 +93,6 @@ export function App() {
   const [isEditMode, setIsEditMode] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
-  const [draftsBySlug, setDraftsBySlug] = useState<Record<string, PageDraft>>(
-    {},
-  );
-  const [siteMetaDraft, setSiteMetaDraft] = useState<SiteMetaDraft>({});
   const [showMetaEditor, setShowMetaEditor] = useState(false);
   const [confirmExitPrompt, setConfirmExitPrompt] = useState(false);
   const [editorResetCount, setEditorResetCount] = useState(0);
@@ -80,7 +108,10 @@ export function App() {
           fetchSession().catch(() => null),
         ]);
         if (cancelled) return;
-        setSavedContent(contentRes.content);
+        setSavedContent({
+          ...contentRes.content,
+          nodes: computeTreeMetrics(contentRes.content.nodes),
+        });
         setStorageMode(contentRes.mode);
         if (sessionRes) {
           setIsAuthenticated(sessionRes.authenticated);
@@ -88,7 +119,10 @@ export function App() {
         }
       } catch {
         if (cancelled) return;
-        setSavedContent(DEFAULT_SITE_CONTENT);
+        setSavedContent({
+          ...DEFAULT_SITE_CONTENT,
+          nodes: computeTreeMetrics(DEFAULT_SITE_CONTENT.nodes),
+        });
       } finally {
         if (!cancelled) {
           setIsLoading(false);
@@ -102,85 +136,119 @@ export function App() {
     };
   }, []);
 
-  const baseContent = savedContent ?? DEFAULT_SITE_CONTENT;
+  const baseContent = useMemo<SiteContent>(() => {
+    if (savedContent) return savedContent;
+    return {
+      ...DEFAULT_SITE_CONTENT,
+      nodes: computeTreeMetrics(DEFAULT_SITE_CONTENT.nodes),
+    };
+  }, [savedContent]);
 
   const effectiveContent = useMemo<SiteContent>(() => {
-    const pages = baseContent.pages.map((page) => {
-      const draft = draftsBySlug[page.slug];
-      if (!draft) return page;
-      const html = draft.html ?? page.html;
-      const title = draft.title ?? page.title;
-      return {
-        ...page,
-        html,
-        title,
-        sizeKo: draft.html !== undefined ? computeSizeKo(html) : page.sizeKo,
-      };
-    });
-
+    if (!draftContent) return baseContent;
     return {
-      siteTitle: siteMetaDraft.siteTitle ?? baseContent.siteTitle,
-      serverSignature:
-        siteMetaDraft.serverSignature ?? baseContent.serverSignature,
-      pages,
+      ...draftContent,
+      nodes: computeTreeMetrics(draftContent.nodes),
     };
-  }, [baseContent, draftsBySlug, siteMetaDraft]);
+  }, [baseContent, draftContent]);
 
-  const dirtySlugs = useMemo(() => {
+  const hasUnsavedChanges = useMemo(() => {
+    if (!draftContent) return false;
+    return !areSiteContentsEqual(draftContent, baseContent);
+  }, [baseContent, draftContent]);
+
+  const dirtyNodeIds = useMemo(() => {
     const dirty = new Set<string>();
-    for (const page of baseContent.pages) {
-      const draft = draftsBySlug[page.slug];
-      if (!draft) continue;
-      const htmlChanged =
-        draft.html !== undefined && draft.html !== page.html;
-      const titleChanged =
-        draft.title !== undefined && draft.title !== page.title;
-      if (htmlChanged || titleChanged) {
-        dirty.add(page.slug);
+    if (!draftContent) return dirty;
+    const savedById = new Map(baseContent.nodes.map((node) => [node.id, node]));
+    for (const node of draftContent.nodes) {
+      const saved = savedById.get(node.id);
+      if (!saved || !areNodeCoreFieldsEqual(node, saved)) {
+        dirty.add(node.id);
       }
     }
     return dirty;
-  }, [baseContent.pages, draftsBySlug]);
+  }, [baseContent.nodes, draftContent]);
 
-  const hasMetaChanges = useMemo(() => {
-    const titleChanged =
-      siteMetaDraft.siteTitle !== undefined &&
-      siteMetaDraft.siteTitle !== baseContent.siteTitle;
-    const sigChanged =
-      siteMetaDraft.serverSignature !== undefined &&
-      siteMetaDraft.serverSignature !== baseContent.serverSignature;
-    return titleChanged || sigChanged;
-  }, [baseContent.serverSignature, baseContent.siteTitle, siteMetaDraft]);
+  const navigationState = useMemo(() => {
+    const { nodes } = effectiveContent;
+    const matched = findNodeByPath(nodes, location);
 
-  const hasUnsavedChanges = dirtySlugs.size > 0 || hasMetaChanges;
+    if (!matched) {
+      const rootChildren = getChildren(nodes, null);
+      const defaultNode =
+        rootChildren.find((node) => node.slug === 'about') ??
+        rootChildren.find((node) => node.kind === 'page') ??
+        rootChildren[0] ??
+        null;
+      return {
+        currentFolderId: null as string | null,
+        currentFolder: null as ArchiveNode | null,
+        activeNode: defaultNode,
+      };
+    }
 
-  const activeSlug = useMemo(
-    () => resolveSlugFromPath(location, effectiveContent.pages),
-    [location, effectiveContent.pages],
-  );
+    if (matched.kind === 'page') {
+      const parentFolder =
+        matched.parentId !== null
+          ? (nodes.find((node) => node.id === matched.parentId) ?? null)
+          : null;
+      return {
+        currentFolderId: matched.parentId,
+        currentFolder: parentFolder,
+        activeNode: matched,
+      };
+    }
 
-  const activePage = useMemo(
-    () =>
-      effectiveContent.pages.find((page) => page.slug === activeSlug) ??
-      effectiveContent.pages[0],
-    [effectiveContent.pages, activeSlug],
-  );
+    // matched.kind === 'folder': open folder listing on left, auto-display first child page on right
+    const folderChildren = getChildren(nodes, matched.id);
+    const firstChildPage =
+      folderChildren.find((node) => node.kind === 'page') ?? null;
 
-  const savedActivePage = useMemo(
-    () =>
-      baseContent.pages.find((page) => page.slug === activeSlug) ??
-      baseContent.pages[0],
-    [baseContent.pages, activeSlug],
-  );
+    return {
+      currentFolderId: matched.id,
+      currentFolder: matched,
+      activeNode: firstChildPage ?? matched,
+    };
+  }, [effectiveContent, location]);
+
+  const { currentFolderId, currentFolder, activeNode } = navigationState;
+
+  const folderAncestors = useMemo(() => {
+    if (!currentFolderId) return [];
+    return getAncestors(effectiveContent.nodes, currentFolderId);
+  }, [currentFolderId, effectiveContent.nodes]);
+
+  const parentHref = useMemo(() => {
+    if (!currentFolder || currentFolder.parentId === null) return '/';
+    return getNodePath(effectiveContent.nodes, currentFolder.parentId);
+  }, [currentFolder, effectiveContent.nodes]);
+
+  const currentFolderLabel = useMemo(() => {
+    if (folderAncestors.length === 0) return '/';
+    return `/${folderAncestors.map((item) => item.dirName.replace(/\/+$/, '')).join('/')}/`;
+  }, [folderAncestors]);
+
+  const activeEditPathLabel = useMemo(() => {
+    if (!activeNode) return currentFolderLabel;
+    const chain = getAncestors(effectiveContent.nodes, activeNode.id);
+    return `/${chain.map((item) => item.dirName.replace(/\/+$/, '')).join('/')}`;
+  }, [activeNode, currentFolderLabel, effectiveContent.nodes]);
+
+  const isViewingFolderOverview =
+    activeNode !== null &&
+    currentFolder !== null &&
+    activeNode.id === currentFolder.id;
 
   useEffect(() => {
     const baseTitle = effectiveContent.siteTitle || 'bracketdotbracket';
-    if (!activePage || activePage.slug === 'index') {
+    if (!activeNode) {
       document.title = `Index of /${baseTitle}`;
-    } else {
-      document.title = `Index of /${baseTitle}/${activePage.slug}`;
+      return;
     }
-  }, [activePage, effectiveContent.siteTitle]);
+    const path = getNodePath(effectiveContent.nodes, activeNode.id);
+    document.title = `Index of /${baseTitle}${path === '/' ? '' : path}`;
+  }, [activeNode, effectiveContent.nodes, effectiveContent.siteTitle]);
 
   useEffect(() => {
     if (!isEditMode || !hasUnsavedChanges) return;
@@ -193,6 +261,28 @@ export function App() {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
   }, [isEditMode, hasUnsavedChanges]);
+
+  const applyDraftMutation = useCallback(
+    (updater: (current: SiteContent) => SiteContent) => {
+      setDraftContent((prev) => {
+        const source = prev ?? baseContent;
+        const next = updater(source);
+        const computed: SiteContent = {
+          ...next,
+          nodes: computeTreeMetrics(next.nodes),
+        };
+        return areSiteContentsEqual(computed, baseContent) ? null : computed;
+      });
+
+      setSyncState((prev) =>
+        prev.kind === 'saved' || prev.kind === 'error'
+          ? { kind: 'idle' }
+          : prev,
+      );
+      setConfirmExitPrompt(false);
+    },
+    [baseContent],
+  );
 
   const handleSecretHandshake = useCallback(() => {
     if (isEditMode) return;
@@ -217,70 +307,179 @@ export function App() {
     setSyncState({ kind: 'idle' });
   }, []);
 
-  const updatePageDraft = useCallback(
-    (slug: string, patch: PageDraft) => {
-      const savedPage = baseContent.pages.find((page) => page.slug === slug);
-      setDraftsBySlug((prev) => {
-        const current = prev[slug] ?? {};
-        const merged: PageDraft = { ...current, ...patch };
-
-        const htmlMatchesSaved =
-          merged.html === undefined ||
-          (savedPage !== undefined && merged.html === savedPage.html);
-        const titleMatchesSaved =
-          merged.title === undefined ||
-          (savedPage !== undefined && merged.title === savedPage.title);
-
-        if (htmlMatchesSaved && titleMatchesSaved) {
-          if (!(slug in prev)) return prev;
-          const next = { ...prev };
-          delete next[slug];
-          return next;
-        }
-
-        if (
-          current.html === merged.html &&
-          current.title === merged.title
-        ) {
-          return prev;
-        }
-
-        return { ...prev, [slug]: merged };
-      });
-
-      setSyncState((prev) =>
-        prev.kind === 'saved' || prev.kind === 'error'
-          ? { kind: 'idle' }
-          : prev,
-      );
-      setConfirmExitPrompt(false);
-    },
-    [baseContent.pages],
-  );
-
   const handleEditorHtmlChange = useCallback(
     (nextHtml: string) => {
-      if (!activePage) return;
-      if (nextHtml === activePage.html) return;
-      updatePageDraft(activePage.slug, { html: nextHtml });
+      if (!activeNode) return;
+      if (nextHtml === activeNode.html) return;
+      const targetId = activeNode.id;
+      const nowIso = new Date().toISOString();
+
+      applyDraftMutation((current) => ({
+        ...current,
+        nodes: current.nodes.map((node) =>
+          node.id === targetId
+            ? { ...node, html: nextHtml, updatedAt: nowIso }
+            : node,
+        ),
+      }));
     },
-    [activePage, updatePageDraft],
+    [activeNode, applyDraftMutation],
+  );
+
+  const handleCreateNode = useCallback(
+    (kind: ArchiveNodeKind, rawName: string) => {
+      const trimmed = rawName.trim();
+      if (!trimmed) return;
+
+      const currentNodes = effectiveContent.nodes;
+      const siblingSlugs = getChildren(currentNodes, currentFolderId).map(
+        (node) => node.slug,
+      );
+      const slug = slugifySegment(
+        trimmed,
+        siblingSlugs,
+        kind === 'folder' ? 'folder' : 'page',
+      );
+      const id = createUniqueNodeId(slug, currentFolderId, currentNodes);
+
+      const cleanTitle = trimmed.replace(/\/+$/, '') || trimmed;
+      const dirName =
+        kind === 'folder'
+          ? trimmed.endsWith('/')
+            ? trimmed
+            : `${trimmed}/`
+          : currentFolderId === null && !trimmed.endsWith('/')
+            ? `${trimmed}/`
+            : trimmed;
+
+      const newNode: ArchiveNode = {
+        id,
+        slug,
+        dirName,
+        title: cleanTitle,
+        kind,
+        parentId: currentFolderId,
+        updatedAt: new Date().toISOString(),
+        sizeKo: 1,
+        html: kind === 'page' ? '<p></p>' : '',
+      };
+
+      const nextNodes = computeTreeMetrics([...currentNodes, newNode]);
+      applyDraftMutation((current) => ({
+        ...current,
+        nodes: [...current.nodes, newNode],
+      }));
+
+      if (kind === 'page') {
+        setLocation(getNodePath(nextNodes, newNode.id));
+      }
+    },
+    [applyDraftMutation, currentFolderId, effectiveContent.nodes, setLocation],
+  );
+
+  const handleRenameNode = useCallback(
+    (nodeId: string, rawName: string) => {
+      const trimmed = rawName.trim();
+      if (!trimmed) return;
+      const nowIso = new Date().toISOString();
+
+      applyDraftMutation((current) => ({
+        ...current,
+        nodes: current.nodes.map((node) => {
+          if (node.id !== nodeId) return node;
+          const nextDirName =
+            node.kind === 'folder'
+              ? trimmed.endsWith('/')
+                ? trimmed
+                : `${trimmed}/`
+              : trimmed;
+          const prevCleanDir = node.dirName.replace(/\/+$/, '').toLowerCase();
+          const shouldSyncTitle =
+            node.title.trim().toLowerCase() === prevCleanDir;
+          const nextTitle = shouldSyncTitle
+            ? nextDirName.replace(/\/+$/, '') || nextDirName
+            : node.title;
+          return {
+            ...node,
+            dirName: nextDirName,
+            title: nextTitle,
+            updatedAt: nowIso,
+          };
+        }),
+      }));
+    },
+    [applyDraftMutation],
+  );
+
+  const handleDeleteNode = useCallback(
+    (nodeId: string) => {
+      const currentNodes = effectiveContent.nodes;
+      const target = currentNodes.find((node) => node.id === nodeId);
+      if (!target) return;
+
+      const rootNodes = getChildren(currentNodes, null);
+      if (target.parentId === null && rootNodes.length <= 1) {
+        return;
+      }
+
+      const toDelete = new Set<string>([
+        nodeId,
+        ...getDescendantIds(currentNodes, nodeId),
+      ]);
+      const remaining = currentNodes.filter((node) => !toDelete.has(node.id));
+      if (remaining.length === 0) return;
+
+      applyDraftMutation((current) => ({
+        ...current,
+        nodes: current.nodes.filter((node) => !toDelete.has(node.id)),
+      }));
+
+      if (
+        (activeNode && toDelete.has(activeNode.id)) ||
+        (currentFolderId && toDelete.has(currentFolderId))
+      ) {
+        if (target.parentId !== null && !toDelete.has(target.parentId)) {
+          setLocation(getNodePath(remaining, target.parentId));
+        } else {
+          setLocation('/');
+        }
+      }
+    },
+    [
+      activeNode,
+      applyDraftMutation,
+      currentFolderId,
+      effectiveContent.nodes,
+      setLocation,
+    ],
   );
 
   const handleSaveAndSync = useCallback(async (): Promise<boolean> => {
     if (syncState.kind === 'syncing') return false;
 
+    const savedById = new Map(baseContent.nodes.map((node) => [node.id, node]));
+    const sanitizedNodes = effectiveContent.nodes.map((node) => {
+      const fallback = savedById.get(node.id);
+      const rawDir = node.dirName.trim() || fallback?.dirName || node.slug;
+      const dirName =
+        node.kind === 'folder' && !rawDir.endsWith('/') ? `${rawDir}/` : rawDir;
+      const title =
+        node.title.trim() ||
+        fallback?.title ||
+        dirName.replace(/\/+$/, '') ||
+        node.slug;
+      return {
+        ...node,
+        dirName,
+        title,
+      };
+    });
+
     const payload: SiteContent = {
       siteTitle: effectiveContent.siteTitle.trim() || baseContent.siteTitle,
       serverSignature:
         effectiveContent.serverSignature.trim() || baseContent.serverSignature,
-      pages: effectiveContent.pages.map((page) => {
-        const fallback = baseContent.pages.find((p) => p.slug === page.slug);
-        return {
-          ...page,
-          title: page.title.trim() || fallback?.title || page.title,
-        };
-      }),
+      nodes: computeTreeMetrics(sanitizedNodes),
     };
 
     setSyncState({ kind: 'syncing' });
@@ -288,16 +487,18 @@ export function App() {
 
     try {
       const response = await saveContent(payload);
-      setSavedContent(response.content);
+      setSavedContent({
+        ...response.content,
+        nodes: computeTreeMetrics(response.content.nodes),
+      });
       setStorageMode(response.mode);
-      setDraftsBySlug({});
-      setSiteMetaDraft({});
+      setDraftContent(null);
       setSyncState({
         kind: 'saved',
         message:
           response.mode === 'github'
-            ? 'Synced to GitHub ✓'
-            : 'Saved locally ✓',
+            ? '已同步到 GitHub ✓'
+            : '已保存到本地 ✓',
       });
       return true;
     } catch (err) {
@@ -306,13 +507,13 @@ export function App() {
         setIsAuthModalOpen(true);
         setSyncState({
           kind: 'error',
-          message: 'Session expired — please re-authenticate.',
+          message: '登录已过期，请重新输入密码验证。',
         });
         return false;
       }
       const message =
-        err instanceof Error ? err.message : 'Failed to save changes.';
-      setSyncState({ kind: 'error', message });
+        err instanceof Error ? err.message : '保存失败，请稍后重试。';
+      setSyncState({ kind: 'error', message: `保存失败：${message}` });
       return false;
     }
   }, [baseContent, effectiveContent, syncState.kind]);
@@ -333,13 +534,19 @@ export function App() {
     };
   }, [isEditMode, hasUnsavedChanges, handleSaveAndSync]);
 
+  const resetLocationIfMissingInBase = useCallback(() => {
+    if (location !== '/' && !findNodeByPath(baseContent.nodes, location)) {
+      setLocation('/');
+    }
+  }, [baseContent.nodes, location, setLocation]);
+
   const handleDiscard = useCallback(() => {
-    setDraftsBySlug({});
-    setSiteMetaDraft({});
+    setDraftContent(null);
     setConfirmExitPrompt(false);
     setEditorResetCount((count) => count + 1);
     setSyncState({ kind: 'idle' });
-  }, []);
+    resetLocationIfMissingInBase();
+  }, [resetLocationIfMissingInBase]);
 
   const handleExitEditMode = useCallback(() => {
     if (hasUnsavedChanges) {
@@ -352,23 +559,15 @@ export function App() {
     setSyncState({ kind: 'idle' });
   }, [hasUnsavedChanges]);
 
-  const handleDiscardAndExit = useCallback(() => {
-    setDraftsBySlug({});
-    setSiteMetaDraft({});
+  const handleConfirmExitDiscard = useCallback(() => {
+    setDraftContent(null);
     setIsEditMode(false);
     setShowMetaEditor(false);
     setConfirmExitPrompt(false);
+    setEditorResetCount((count) => count + 1);
     setSyncState({ kind: 'idle' });
-  }, []);
-
-  const handleSaveAndExit = useCallback(async () => {
-    const ok = await handleSaveAndSync();
-    if (ok) {
-      setIsEditMode(false);
-      setShowMetaEditor(false);
-      setConfirmExitPrompt(false);
-    }
-  }, [handleSaveAndSync]);
+    resetLocationIfMissingInBase();
+  }, [resetLocationIfMissingInBase]);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -380,10 +579,11 @@ export function App() {
     setIsEditMode(false);
     setShowMetaEditor(false);
     setConfirmExitPrompt(false);
-    setDraftsBySlug({});
-    setSiteMetaDraft({});
+    setDraftContent(null);
+    setEditorResetCount((count) => count + 1);
     setSyncState({ kind: 'idle' });
-  }, []);
+    resetLocationIfMissingInBase();
+  }, [resetLocationIfMissingInBase]);
 
   const handleUploadImage = useCallback(async (file: File): Promise<string> => {
     try {
@@ -398,12 +598,45 @@ export function App() {
     }
   }, []);
 
-  const activeTitle = activePage?.title ?? 'Index';
+  const activeTitle = activeNode?.title ?? currentFolder?.title ?? 'Index';
 
   return (
     <div className="archive-page">
       <header className="archive-top">
-        <h1 className="archive-title">{effectiveContent.siteTitle}</h1>
+        <h1 className="archive-title">
+          {folderAncestors.length === 0 ? (
+            effectiveContent.siteTitle
+          ) : (
+            <span className="archive-breadcrumb">
+              <Link href="/" className="archive-breadcrumb-link">
+                {effectiveContent.siteTitle}
+              </Link>
+              {folderAncestors.map((folder, index) => {
+                const label = folder.dirName.replace(/\/+$/, '');
+                const isLast = index === folderAncestors.length - 1;
+                const folderPath = getNodePath(
+                  effectiveContent.nodes,
+                  folder.id,
+                );
+                return (
+                  <Fragment key={folder.id}>
+                    <span className="archive-breadcrumb-sep"> / </span>
+                    {isLast ? (
+                      <span>{label} /</span>
+                    ) : (
+                      <Link
+                        href={folderPath}
+                        className="archive-breadcrumb-link"
+                      >
+                        {label}
+                      </Link>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </span>
+          )}
+        </h1>
 
         <div className="archive-head-row">
           <div className="dir-header-grid" aria-hidden="true">
@@ -424,10 +657,17 @@ export function App() {
       <main className="archive-main">
         <section className="archive-left">
           <DirectoryListing
-            pages={effectiveContent.pages}
-            activeSlug={activeSlug}
-            dirtySlugs={dirtySlugs}
+            nodes={effectiveContent.nodes}
+            currentFolderId={currentFolderId}
+            currentFolderLabel={currentFolderLabel}
+            activeNodeId={activeNode?.id ?? null}
+            parentHref={parentHref}
+            dirtyNodeIds={dirtyNodeIds}
             isEditMode={isEditMode}
+            disabled={syncState.kind === 'syncing'}
+            onCreateNode={handleCreateNode}
+            onRenameNode={handleRenameNode}
+            onDeleteNode={handleDeleteNode}
           />
         </section>
 
@@ -437,21 +677,22 @@ export function App() {
             <span className="archive-col-label">{activeTitle}</span>
           </div>
 
-          {isEditMode && activePage && (
-            <div className="edit-bar" role="region" aria-label="Edit mode controls">
+          {isEditMode && activeNode && (
+            <div
+              className="edit-bar"
+              role="region"
+              aria-label="编辑模式控制栏"
+            >
               <div className="edit-bar-row">
                 <div className="edit-bar-status">
                   <span className="edit-bar-tag">
-                    EDIT MODE // {activePage.dirName}
+                    编辑模式 // {activeEditPathLabel}
                   </span>
                   {hasUnsavedChanges && (
-                    <span className="edit-bar-unsaved">
-                      * UNSAVED
-                      {dirtySlugs.size > 1 ? ` (${dirtySlugs.size} DIRS)` : ''}
-                    </span>
+                    <span className="edit-bar-unsaved">有未保存修改</span>
                   )}
                   {syncState.kind === 'syncing' && (
-                    <span className="edit-bar-sync">Syncing...</span>
+                    <span className="edit-bar-sync">正在同步...</span>
                   )}
                   {syncState.kind === 'saved' && (
                     <span className="edit-bar-sync">{syncState.message}</span>
@@ -475,11 +716,11 @@ export function App() {
                     }
                     title={
                       storageMode === 'github'
-                        ? 'Save and commit changes to GitHub (Ctrl+S)'
-                        : 'Save changes locally (Ctrl+S)'
+                        ? '保存并同步到 GitHub（Ctrl+S）'
+                        : '保存到本地文件（Ctrl+S）'
                     }
                   >
-                    [ Save &amp; Sync ]
+                    [ 保存并同步 ]
                   </button>
                   <button
                     type="button"
@@ -489,7 +730,7 @@ export function App() {
                       syncState.kind === 'syncing' || !hasUnsavedChanges
                     }
                   >
-                    [ Discard ]
+                    [ 放弃修改 ]
                   </button>
                   <button
                     type="button"
@@ -497,7 +738,7 @@ export function App() {
                     onClick={() => setShowMetaEditor((prev) => !prev)}
                     disabled={syncState.kind === 'syncing'}
                   >
-                    [ Meta ]
+                    [ 网站设置 ]
                   </button>
                   <button
                     type="button"
@@ -505,44 +746,37 @@ export function App() {
                     onClick={handleExitEditMode}
                     disabled={syncState.kind === 'syncing'}
                   >
-                    [ Exit ]
+                    [ 退出编辑 ]
                   </button>
                   <button
                     type="button"
                     className="retro-btn"
                     onClick={() => void handleLogout()}
                     disabled={syncState.kind === 'syncing'}
-                    title="Clear edit session cookie"
+                    title="清除登录会话并退出编辑"
                   >
-                    [ Logout ]
+                    [ 退出登录 ]
                   </button>
                 </div>
               </div>
 
               {confirmExitPrompt && (
                 <div className="edit-bar-confirm" role="alert">
-                  <span>Unsaved changes pending:</span>
+                  <span>有未保存的修改，确定退出编辑模式？</span>
                   <div className="edit-bar-actions">
                     <button
                       type="button"
                       className="retro-btn retro-btn-primary"
-                      onClick={() => void handleSaveAndExit()}
+                      onClick={handleConfirmExitDiscard}
                     >
-                      [ Save &amp; Exit ]
-                    </button>
-                    <button
-                      type="button"
-                      className="retro-btn"
-                      onClick={handleDiscardAndExit}
-                    >
-                      [ Discard &amp; Exit ]
+                      [ 确认退出 ]
                     </button>
                     <button
                       type="button"
                       className="retro-btn"
                       onClick={() => setConfirmExitPrompt(false)}
                     >
-                      [ Stay ]
+                      [ 继续编辑 ]
                     </button>
                   </div>
                 </div>
@@ -551,47 +785,76 @@ export function App() {
               {showMetaEditor && (
                 <div className="edit-meta-panel">
                   <label className="edit-meta-field">
-                    <span>Section Header ({activePage.dirName}):</span>
+                    <span>页面标题:</span>
                     <input
                       type="text"
                       className="edit-meta-input"
-                      value={activePage.title}
-                      onChange={(event) =>
-                        updatePageDraft(activePage.slug, {
-                          title: event.target.value,
-                        })
-                      }
-                      placeholder={savedActivePage?.title}
-                      maxLength={80}
-                    />
-                  </label>
-                  <label className="edit-meta-field">
-                    <span>Site Title:</span>
-                    <input
-                      type="text"
-                      className="edit-meta-input"
-                      value={effectiveContent.siteTitle}
-                      onChange={(event) =>
-                        setSiteMetaDraft((prev) => ({
-                          ...prev,
-                          siteTitle: event.target.value,
-                        }))
-                      }
+                      value={activeNode.title}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        const targetId = activeNode.id;
+                        applyDraftMutation((current) => ({
+                          ...current,
+                          nodes: current.nodes.map((node) =>
+                            node.id === targetId
+                              ? { ...node, title: value }
+                              : node,
+                          ),
+                        }));
+                      }}
                       maxLength={120}
                     />
                   </label>
                   <label className="edit-meta-field">
-                    <span>Server Signature:</span>
+                    <span>目录名称:</span>
+                    <input
+                      type="text"
+                      className="edit-meta-input"
+                      value={activeNode.dirName}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        const targetId = activeNode.id;
+                        applyDraftMutation((current) => ({
+                          ...current,
+                          nodes: current.nodes.map((node) =>
+                            node.id === targetId
+                              ? { ...node, dirName: value }
+                              : node,
+                          ),
+                        }));
+                      }}
+                      maxLength={80}
+                    />
+                  </label>
+                  <label className="edit-meta-field">
+                    <span>站点标题:</span>
+                    <input
+                      type="text"
+                      className="edit-meta-input"
+                      value={effectiveContent.siteTitle}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        applyDraftMutation((current) => ({
+                          ...current,
+                          siteTitle: value,
+                        }));
+                      }}
+                      maxLength={120}
+                    />
+                  </label>
+                  <label className="edit-meta-field">
+                    <span>页脚署名:</span>
                     <input
                       type="text"
                       className="edit-meta-input"
                       value={effectiveContent.serverSignature}
-                      onChange={(event) =>
-                        setSiteMetaDraft((prev) => ({
-                          ...prev,
-                          serverSignature: event.target.value,
-                        }))
-                      }
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        applyDraftMutation((current) => ({
+                          ...current,
+                          serverSignature: value,
+                        }));
+                      }}
                       maxLength={180}
                     />
                   </label>
@@ -600,18 +863,27 @@ export function App() {
             </div>
           )}
 
+          {isEditMode && isViewingFolderOverview && (
+            <div className="edit-folder-hint">
+              当前文件夹暂无子页面：可在左侧点击「+ 新建页面」或「+
+              新建文件夹」创建内容，也可直接在此编辑该文件夹的简介。
+            </div>
+          )}
+
           {isLoading ? (
             <p className="archive-loading">Loading index...</p>
-          ) : isEditMode && activePage ? (
+          ) : isEditMode && activeNode ? (
             <RichEditor
-              key={`${activePage.slug}:${editorResetCount}`}
-              initialHtml={activePage.html}
+              key={`${activeNode.id}:${editorResetCount}`}
+              initialHtml={activeNode.html}
               onChange={handleEditorHtmlChange}
               onUploadImage={handleUploadImage}
               disabled={syncState.kind === 'syncing'}
             />
+          ) : activeNode && activeNode.html.trim().length > 0 ? (
+            <ContentViewer html={activeNode.html} />
           ) : (
-            <ContentViewer html={activePage?.html ?? ''} />
+            <p className="archive-loading">(empty directory)</p>
           )}
         </section>
       </main>
@@ -624,6 +896,7 @@ export function App() {
 
       <AuthModal
         isOpen={isAuthModalOpen}
+        siteTitle={effectiveContent.siteTitle}
         onClose={() => setIsAuthModalOpen(false)}
         onAuthenticated={handleAuthenticated}
       />

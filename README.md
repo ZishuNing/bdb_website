@@ -1,6 +1,6 @@
 # bracketdotbracket
 
-极简 Apache 目录索引风格的 **bracketdotbracket** 档案网站，内置隐藏富文本编辑器，支持本地读写及 Vercel + GitHub 无服务器实时发布。
+极简 Apache 目录索引风格的 **bracketdotbracket** 多级档案网站，内置全中文隐藏富文本编辑器，支持任意层级文件夹/页面管理、本地读写及 Vercel + GitHub 无服务器实时发布。
 
 ---
 
@@ -22,7 +22,7 @@ npm run dev
 
 - 在页面任意非输入区域连续键入暗语 **`bdb`** 即可呼出认证窗口。
 - 本地开发默认密码：**`bracketdotbracket`**（可通过 `.env.local` 中的 `ADMIN_PASSWORD` 修改）。
-- 登录后可直接编辑各页面富文本、插入 YouTube 视频、上传图片/GIF（单文件上限 4 MB），保存后自动更新目录大小（Ko）与修改时间。
+- 登录后进入**全中文编辑界面**，支持新建/重命名/删除任意层级的文件夹与页面、编辑富文本、插入 YouTube / Vimeo / Bilibili 视频、上传图片与 GIF（单文件上限 4 MB），保存后自动递归汇总各文件夹大小（Ko）与最新修改时间。
 
 ---
 
