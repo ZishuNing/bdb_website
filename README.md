@@ -1,6 +1,6 @@
 # bracketdotbracket
 
-极简 Apache 目录索引风格的 **bracketdotbracket** 多级档案网站，内置全中文隐藏富文本编辑器，支持任意层级文件夹/页面管理、本地读写及 Vercel + GitHub 无服务器实时发布。
+极简 Apache 目录索引风格的 **bracketdotbracket** 多级档案网站，内置全中文隐藏富文本编辑器，支持任意层级文件夹/页面管理、本地读写及 **Cloudflare Pages** + GitHub 无服务器实时发布（同时兼容 Vercel）。
 
 ---
 
@@ -26,25 +26,30 @@ npm run dev
 
 ---
 
-## Vercel 免费部署 / One-Time Free Vercel Deployment
+## Cloudflare Pages 免费部署（推荐）/ Free Deployment on Cloudflare Pages (Recommended)
 
-本项目采用 **Vercel Hobby（免费版）+ GitHub 仓库存储** 架构：线上编辑保存时直接通过 GitHub API 提交至仓库，无需外部数据库。
+本项目内置纯 Web 标准 **Cloudflare Pages Functions**（`functions/api/`），采用 **Cloudflare Pages（免费无限流量、国内与海外均可稳定访问）+ GitHub 仓库存储** 架构，线上编辑保存直接通过 GitHub API 提交至仓库，无需数据库或服务器费用。
 
 ### 1. 创建仓库级 Fine-Grained GitHub PAT / Create a Repo-Scoped Fine-Grained GitHub PAT
 
 1. 打开 GitHub Token 创建页：<https://github.com/settings/personal-access-tokens/new>
 2. **Token name**：填写易于识别的名称（例如 `bdb-website-editor`）。
-3. **Expiration**：按需选择有效期（到期后重新生成并更新 Vercel 环境变量即可）。
+3. **Expiration**：按需选择有效期（到期后重新生成并更新环境变量即可）。
 4. **Repository access**：选择 **Only select repositories**，仅勾选 **`bdb_website`**。
 5. **Permissions → Repository permissions**：
    - 将 **Contents** 设置为 **Read and write**（其余权限保持 No access）。
 6. 点击 **Generate token** 并立即复制保存（页面关闭后无法再次查看）。
 
-### 2. 导入项目至 Vercel / Import Repository on Vercel
+### 2. 连接 GitHub 仓库至 Cloudflare Pages / Connect Repository to Cloudflare Pages
 
-1. 登录 [Vercel](https://vercel.com/) → 点击 **Add New... → Project**。
-2. 选择 GitHub 仓库 `ZishuNing/bdb_website` 并点击 **Import**（框架预设保持 Vite，构建命令 `npm run build`、输出目录 `dist` 已由 `vercel.json` 自动配置）。
-3. 展开 **Environment Variables**，添加以下 6 个环境变量：
+1. 登录 [Cloudflare Dashboard](https://dash.cloudflare.com/) → 左侧进入 **Workers & Pages** → 点击 **Create → Pages → Connect to Git**。
+2. 授权并选择 GitHub 仓库 **`ZishuNing/bdb_website`**。
+3. 构建设置（Build settings）按以下填写：
+   - **Production branch**：`main`
+   - **Build command**：`npm run build`
+   - **Build output directory**：`dist`
+   - Cloudflare Pages 会自动识别项目根目录下的 `functions/` 作为无服务器 API，并自动启用 SPA 路由回退。
+4. 展开 **Environment variables (advanced)**，添加以下 6 个环境变量（建议 `ADMIN_PASSWORD`、`SESSION_SECRET`、`GITHUB_TOKEN` 勾选加密 Secret）：
 
 | 变量名 / Variable | 说明 / Description | 示例 / Example |
 | --- | --- | --- |
@@ -55,19 +60,25 @@ npm run dev
 | `GITHUB_REPO` | GitHub 仓库名 | `bdb_website` |
 | `GITHUB_BRANCH` | 目标分支名 | `main` |
 
-4. 点击 **Deploy**，等待首次构建完成即可上线访问。
+5. 点击 **Save and Deploy**，等待首次构建完成即可通过 `*.pages.dev` 访问。
 
-> 修改任意环境变量后，请在 Vercel 控制台 **Deployments** 页面触发一次 **Redeploy** 使其生效。
+> 修改任意环境变量后，请在 Cloudflare Pages 项目的 **Deployments** 中触发一次 **Retry deployment** 使其生效。
 
 ---
 
-## 免费绑定自定义域名 / Binding a Custom Domain on Vercel (Free)
+## 免费绑定自定义域名 / Binding a Custom Domain on Cloudflare Pages (Free)
 
-Vercel Hobby 免费版支持绑定自定义域名并自动签发 Let's Encrypt HTTPS 证书：
+Cloudflare Pages 免费版支持免费绑定自定义域名并自动签发 HTTPS 证书：
 
-1. 在 Vercel 进入该项目 → **Settings → Domains**。
-2. 输入你的域名（如 `bracketdotbracket.com` 或 `www.bracketdotbracket.com`）并点击 **Add**。
-3. 前往你的域名注册商（Cloudflare / Namecheap / GoDaddy / 阿里云等）的 DNS 管理页，按 Vercel 页面提示添加解析记录：
-   - **根域名（Apex，如 `@`）**：添加 `A` 记录，指向 **`76.76.21.21`**
-   - **子域名（如 `www`）**：添加 `CNAME` 记录，指向 **`cname.vercel-dns.com`**
-4. 等待 DNS 生效（通常数分钟内），回到 Vercel **Domains** 页面确认状态变为 **Valid Configuration**，HTTPS 证书将自动启用。
+1. 进入 Cloudflare Pages 项目 → **Custom domains** → 点击 **Set up a custom domain**。
+2. 输入你的域名（如 `bracketdotbracket.com` 或 `www.bracketdotbracket.com`）。
+3. 按提示完成 DNS 配置：
+   - 如果域名 DNS 托管在 **Cloudflare**：系统会自动添加 CNAME 记录并即时生效。
+   - 如果域名 DNS 在其他注册商：添加一条 `CNAME` 记录指向你的 `<project>.pages.dev` 地址。
+4. 等待状态变为 **Active**，HTTPS 将自动开启。
+
+---
+
+## 备选部署：Vercel / Alternative: Vercel
+
+项目同时保留了 `api/` 与 `vercel.json`，如需部署至 Vercel，直接导入 `ZishuNing/bdb_website` 仓库并配置相同的 6 个环境变量即可（构建命令 `npm run build`，输出目录 `dist`）。
