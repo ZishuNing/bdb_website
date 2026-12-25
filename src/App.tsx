@@ -294,8 +294,8 @@ export function App() {
     setIsAuthModalOpen(true);
   }, [isAuthenticated, isEditMode]);
 
-  useSecretSequence('bdb', handleSecretHandshake, {
-    timeoutMs: 2500,
+  useSecretSequence('(.)', handleSecretHandshake, {
+    timeoutMs: 3000,
     enabled: !isAuthModalOpen,
   });
 

@@ -5,6 +5,28 @@ interface SecretSequenceOptions {
   enabled?: boolean;
 }
 
+const MODIFIER_KEYS = new Set([
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+  'CapsLock',
+  'AltGraph',
+  'Dead',
+]);
+
+const MODIFIER_CODES = new Set([
+  'ShiftLeft',
+  'ShiftRight',
+  'ControlLeft',
+  'ControlRight',
+  'AltLeft',
+  'AltRight',
+  'MetaLeft',
+  'MetaRight',
+  'CapsLock',
+]);
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
@@ -14,38 +36,88 @@ function isEditableTarget(target: EventTarget | null): boolean {
   if (target.isContentEditable) {
     return true;
   }
-  return Boolean(target.closest('[contenteditable="true"], [contenteditable=""]'));
+  return Boolean(
+    target.closest('[contenteditable="true"], [contenteditable=""]'),
+  );
+}
+
+function normalizeChar(char: string): string {
+  switch (char) {
+    case '(':
+    case '（':
+      return '(';
+    case '.':
+    case '。':
+    case '．':
+      return '.';
+    case ')':
+    case '）':
+      return ')';
+    default:
+      return char.toLowerCase();
+  }
 }
 
 /**
- * Listens for a sequential case-insensitive keystroke sequence (e.g. "bdb")
- * typed within `timeoutMs` (default 2500ms), ignoring inputs and editors.
+ * Extracts a normalized keystroke token supporting both English half-width
+ * and Chinese full-width / IME (`Process`) input for `(.)` / `（.）` / `（。）`.
+ * Returns `null` for bare modifier keys that should be ignored without resetting the buffer.
+ */
+function resolveKeystroke(event: KeyboardEvent): string | null {
+  if (MODIFIER_KEYS.has(event.key) || MODIFIER_CODES.has(event.code)) {
+    return null;
+  }
+
+  if (event.key === 'Process' || event.key === 'Unidentified') {
+    if (event.shiftKey && event.code === 'Digit9') return '(';
+    if (
+      !event.shiftKey &&
+      (event.code === 'Period' || event.code === 'NumpadDecimal')
+    ) {
+      return '.';
+    }
+    if (event.shiftKey && event.code === 'Digit0') return ')';
+    return event.code || '__ime__';
+  }
+
+  if (event.key.length === 1) {
+    return normalizeChar(event.key);
+  }
+
+  return null;
+}
+
+/**
+ * Listens for a sequential keystroke sequence (e.g. "(.)" / "（.）")
+ * typed within `timeoutMs` (default 3000ms), ignoring inputs and editors.
  */
 export function useSecretSequence(
   sequence: string,
   onMatch: () => void,
   options: SecretSequenceOptions = {},
 ): void {
-  const { timeoutMs = 2500, enabled = true } = options;
+  const { timeoutMs = 3000, enabled = true } = options;
   const onMatchRef = useRef(onMatch);
   onMatchRef.current = onMatch;
 
   useEffect(() => {
     if (!enabled || !sequence) return;
 
-    const target = sequence.toLowerCase();
+    const target = Array.from(sequence).map(normalizeChar).join('');
     let buffer: Array<{ key: string; at: number }> = [];
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key.length !== 1) return;
+      if (event.repeat) return;
       if (isEditableTarget(event.target)) return;
 
+      const token = resolveKeystroke(event);
+      if (token === null) return;
+
       const now = Date.now();
-      const key = event.key.toLowerCase();
 
       buffer = buffer.filter((entry) => now - entry.at <= timeoutMs);
-      buffer.push({ key, at: now });
+      buffer.push({ key: token, at: now });
 
       if (buffer.length > target.length) {
         buffer = buffer.slice(buffer.length - target.length);
