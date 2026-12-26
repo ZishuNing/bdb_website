@@ -37,7 +37,8 @@ const CJK_FALLBACK_SERIF =
 export function normalizeGoogleFontName(raw: string): string {
   return raw
     .trim()
-    .replace(/^['"`]+|['"`]+$/g, '')
+    .replace(/\s*!important\s*$/i, '')
+    .replace(/['"`]+/g, '')
     .replace(/[;{}<>\\]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -49,7 +50,7 @@ export function buildFontCssValue(
 ): string {
   const clean = normalizeGoogleFontName(family);
   if (!clean) return fallback;
-  const quoted = /[^a-zA-Z0-9-]/.test(clean) ? `'${clean}'` : `'${clean}'`;
+  const quoted = `'${clean}'`;
   return fallback ? `${quoted}, ${fallback}` : quoted;
 }
 
@@ -283,14 +284,39 @@ const SYSTEM_FAMILIES_LOWER = new Set<string>([
   'cursive',
   'fantasy',
   'system-ui',
+  'ui-monospace',
+  'ui-sans-serif',
+  'ui-serif',
+  'ui-rounded',
+  'emoji',
+  'math',
+  'fangsong',
   '-apple-system',
   'blinkmacsystemfont',
+  'segoe ui',
+  'roboto',
+  'apple color emoji',
+  'segoe ui emoji',
+  'segoe ui symbol',
+  'noto color emoji',
   'courier',
   'courier new',
+  'menlo',
+  'consolas',
+  'monaco',
+  'liberation mono',
+  'sf mono',
   'arial',
   'helvetica',
   'helvetica neue',
+  'tahoma',
+  'trebuchet ms',
+  'impact',
+  'comic sans ms',
   'georgia',
+  'palatino',
+  'palatino linotype',
+  'garamond',
   'times',
   'times new roman',
   'verdana',
@@ -298,14 +324,22 @@ const SYSTEM_FAMILIES_LOWER = new Set<string>([
   'pingfang sc',
   'hiragino sans gb',
   'microsoft yahei',
+  'microsoft jhenghei',
+  'heiti sc',
+  'stheiti',
+  'wenquanyi micro hei',
   'noto sans cjk sc',
   'noto serif cjk sc',
   'songti sc',
   'stsong',
   'simsun',
+  'simhei',
+  'kaiti',
+  'stkaiti',
   'inherit',
   'initial',
   'unset',
+  'revert',
 ]);
 
 function buildCss2Url(
@@ -375,8 +409,8 @@ function collectFontsFromCssStack(
 function extractInlineFontFamilies(html: string): string[] {
   const matches: string[] = [];
   const normalized = html
-    .replace(/&quot;/gi, "'")
-    .replace(/&#39;|&apos;/gi, "'");
+    .replace(/&quot;|&#34;|&#x22;/gi, "'")
+    .replace(/&#39;|&#x27;|&apos;/gi, "'");
   const regex = /font-family\s*:\s*([^;"<>}]+)/gi;
   let match = regex.exec(normalized);
   while (match !== null) {
@@ -459,7 +493,7 @@ export function extractUsedGoogleFonts(
       );
     }
 
-    if (node.html && node.html.includes('font-family')) {
+    if (node.html && /font-family/i.test(node.html)) {
       for (const stack of extractInlineFontFamilies(node.html)) {
         collectFontsFromCssStack(stack, customFontNamesLower, required);
       }

@@ -305,7 +305,7 @@ export function DirectoryListing({
                     className="dir-inline-input"
                     value={renameValue}
                     onChange={(event) => setRenameValue(event.target.value)}
-                    maxLength={80}
+                    maxLength={120}
                     disabled={disabled}
                     required
                   />
@@ -324,7 +324,7 @@ export function DirectoryListing({
                     value={renameMetaValue}
                     onChange={(event) => setRenameMetaValue(event.target.value)}
                     placeholder="留空则不显示备注"
-                    maxLength={48}
+                    maxLength={120}
                     disabled={disabled}
                   />
                   <button
@@ -426,7 +426,7 @@ export function DirectoryListing({
                       ? '输入文件夹名称（如：2026）'
                       : '输入页面名称（如：新作品）'
                   }
-                  maxLength={80}
+                  maxLength={120}
                   disabled={disabled}
                   required
                 />

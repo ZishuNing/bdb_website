@@ -29,6 +29,13 @@ export function sendJson(
 
 const MAX_BODY_BYTES = 9 * 1024 * 1024; // 9 MB (covers ~6MB binary in base64)
 
+export class PayloadTooLargeError extends Error {
+  constructor(message = '请求体超过大小限制（单文件最大 6 MB）。') {
+    super(message);
+    this.name = 'PayloadTooLargeError';
+  }
+}
+
 export async function readJsonBody(req: ApiRequest): Promise<unknown> {
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === 'string') {
@@ -43,7 +50,7 @@ export async function readJsonBody(req: ApiRequest): Promise<unknown> {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
     if (total > MAX_BODY_BYTES) {
-      throw new Error('Request payload too large (max ~6MB file)');
+      throw new PayloadTooLargeError();
     }
     chunks.push(buf);
   }

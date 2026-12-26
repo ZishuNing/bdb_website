@@ -378,15 +378,14 @@ export function App() {
     [resolvedTheme, activeNode?.pageStyle],
   );
 
-  const effectiveBg =
-    activeNode?.pageStyle?.bg?.trim() || resolvedTheme.bg;
-  const effectiveInk =
-    activeNode?.pageStyle?.ink?.trim() || resolvedTheme.ink;
-
-  // Sync favicon, custom CSS, and root background
+  // Sync favicon, custom CSS, and root background (using inverted palette when filterPreset === 'invert')
   useEffect(() => {
-    syncDocumentChrome(resolvedTheme, effectiveBg, effectiveInk);
-  }, [resolvedTheme, effectiveBg, effectiveInk]);
+    syncDocumentChrome(
+      resolvedTheme,
+      effectiveVisuals.effectiveBg,
+      effectiveVisuals.effectiveInk,
+    );
+  }, [resolvedTheme, effectiveVisuals.effectiveBg, effectiveVisuals.effectiveInk]);
 
   const folderAncestors = useMemo(() => {
     if (!currentFolderId) return [];
@@ -545,7 +544,7 @@ export function App() {
           ...current,
           theme: {
             ...curTheme,
-            googleFonts: [...curTheme.googleFonts, clean].slice(0, 30),
+            googleFonts: [...curTheme.googleFonts, clean].slice(0, 60),
           },
         };
       });
@@ -575,7 +574,7 @@ export function App() {
     (font: CustomFont) => {
       applyDraftMutation((current) => {
         const existing = current.customFonts ?? [];
-        if (existing.length >= 15) return current;
+        if (existing.length >= 30) return current;
         return {
           ...current,
           customFonts: [...existing, font],
@@ -665,7 +664,7 @@ export function App() {
 
   const handleAddSticker = useCallback(
     (sticker: PageSticker) => {
-      updateActiveStickers((prev) => [...prev, sticker].slice(0, 30));
+      updateActiveStickers((prev) => [...prev, sticker].slice(0, 50));
     },
     [updateActiveStickers],
   );
@@ -684,12 +683,14 @@ export function App() {
   const handleDuplicateSticker = useCallback(
     (stickerId: string) => {
       const source = activeStickers.find((item) => item.id === stickerId);
-      if (!source || activeStickers.length >= 30) return;
+      if (!source || activeStickers.length >= 50) return;
       const clone: PageSticker = {
         ...source,
         id: `stk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         x: Math.min(92, source.x + 4),
-        y: Math.min(92, source.y + 4),
+        ...(typeof source.yPx === 'number'
+          ? { yPx: Math.min(5000, source.yPx + 24) }
+          : { y: Math.min(92, source.y + 4) }),
       };
       updateActiveStickers((prev) => [...prev, clone]);
       setSelectedStickerId(clone.id);
@@ -1056,6 +1057,7 @@ export function App() {
 
   const renderMarquee = (position: 'top' | 'bottom') => {
     if (!marqueeText || resolvedTheme.marqueePosition !== position) return null;
+    const repeated = [0, 1, 2, 3];
     return (
       <div
         className={`archive-marquee archive-marquee-${position}`}
@@ -1063,19 +1065,31 @@ export function App() {
         aria-label={marqueeText}
       >
         <div className="archive-marquee-track">
-          <span className="archive-marquee-item">{marqueeText}</span>
-          <span className="archive-marquee-item" aria-hidden="true">
-            {marqueeText}
-          </span>
-          <span className="archive-marquee-item" aria-hidden="true">
-            {marqueeText}
-          </span>
+          <div className="archive-marquee-group">
+            {repeated.map((idx) => (
+              <span
+                key={`a-${idx}`}
+                className="archive-marquee-item"
+                aria-hidden={idx > 0}
+              >
+                {marqueeText}
+              </span>
+            ))}
+          </div>
+          <div className="archive-marquee-group" aria-hidden="true">
+            {repeated.map((idx) => (
+              <span key={`b-${idx}`} className="archive-marquee-item">
+                {marqueeText}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
     );
   };
 
   return (
+    <>
     <div
       className={[
         'archive-page',
@@ -1170,7 +1184,7 @@ export function App() {
                   editable={showEditChrome}
                   onCommit={(next) => handleUpdateTheme({ colNameLabel: next })}
                   className="archive-col-label"
-                  maxLength={40}
+                  maxLength={60}
                   ariaLabel="名称列标题"
                 />
                 {showUpdateCol && (
@@ -1181,7 +1195,7 @@ export function App() {
                       handleUpdateTheme({ colUpdateLabel: next })
                     }
                     className="archive-col-label"
-                    maxLength={40}
+                    maxLength={60}
                     ariaLabel="日期列标题"
                   />
                 )}
@@ -1193,7 +1207,7 @@ export function App() {
                       handleUpdateTheme({ colMetaLabel: next })
                     }
                     className="archive-col-label"
-                    maxLength={40}
+                    maxLength={60}
                     ariaLabel="备注列标题"
                   />
                 )}
@@ -1206,7 +1220,7 @@ export function App() {
                 editable={showEditChrome && Boolean(activeNode)}
                 onCommit={(next) => handleUpdateActiveNodeMeta({ title: next })}
                 className="archive-col-label"
-                maxLength={120}
+                maxLength={200}
                 ariaLabel="当前页面标题"
               />
             </div>
@@ -1450,6 +1464,7 @@ export function App() {
               <StickerToolbar
                 stickers={activeStickers}
                 selectedStickerId={selectedStickerId}
+                stageRef={stageRef}
                 customFonts={effectiveContent.customFonts ?? []}
                 googleFonts={resolvedTheme.googleFonts}
                 disabled={syncState.kind === 'syncing'}
@@ -1461,6 +1476,24 @@ export function App() {
                 onUploadImage={handleUploadImage}
               />
             )}
+
+            {showEditChrome &&
+              editTab === 'content' &&
+              activeStickers.length > 0 && (
+                <div className="edit-sticker-notice" role="status">
+                  <span>
+                    本页有 {activeStickers.length}{' '}
+                    个贴纸（内容编辑时暂隐，切至「贴纸图层」或「访客预览」查看）
+                  </span>
+                  <button
+                    type="button"
+                    className="dir-mini-btn"
+                    onClick={() => setEditTab('stickers')}
+                  >
+                    [ 切至贴纸图层 ]
+                  </button>
+                </div>
+              )}
 
             {showEditChrome &&
               editTab === 'content' &&
@@ -1477,7 +1510,7 @@ export function App() {
               onPointerDown={(event) => {
                 if (
                   isStickerEditMode &&
-                  event.target === event.currentTarget
+                  !(event.target as HTMLElement).closest('.sticker-item')
                 ) {
                   setSelectedStickerId(null);
                 }
@@ -1519,6 +1552,12 @@ export function App() {
               )}
             </div>
 
+            {isStickerEditMode && (
+              <div className="sticker-stage-footer-hint">
+                提示：虚线框仅为定位参考，不占任何边距；向下拖动贴纸会自动延伸页面高度，编辑与访客预览完全一致。
+              </div>
+            )}
+
             <StickerMobileCollage
               stickers={activeStickers}
               isEditMode={isStickerEditMode}
@@ -1548,6 +1587,7 @@ export function App() {
       </div>
 
       {renderMarquee('bottom')}
+    </div>
 
       {isEditMode && isPreviewing && (
         <button
@@ -1565,7 +1605,7 @@ export function App() {
         onClose={() => setIsAuthModalOpen(false)}
         onAuthenticated={handleAuthenticated}
       />
-    </div>
+    </>
   );
 }
 

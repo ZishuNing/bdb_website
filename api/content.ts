@@ -1,5 +1,6 @@
 import { isAuthenticatedRequest } from './_lib/auth.js';
 import {
+  PayloadTooLargeError,
   readJsonBody,
   sendJson,
   type ApiRequest,
@@ -41,10 +42,13 @@ export default async function handler(
     try {
       body = await readJsonBody(req);
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Invalid JSON request body';
-      const status = message.toLowerCase().includes('too large') ? 413 : 400;
-      sendJson(res, status, { error: message });
+      if (err instanceof PayloadTooLargeError) {
+        sendJson(res, 413, { error: err.message });
+        return;
+      }
+      sendJson(res, 400, {
+        error: err instanceof Error ? err.message : '请求 JSON 格式无效。',
+      });
       return;
     }
 

@@ -103,7 +103,7 @@ export function PageStylePanel({
             value={node.title}
             onChange={(e) => onUpdateNodeMeta({ title: e.target.value })}
             disabled={disabled}
-            maxLength={120}
+            maxLength={200}
           />
         </label>
         <label className="studio-field">
@@ -114,7 +114,7 @@ export function PageStylePanel({
             value={node.dirName}
             onChange={(e) => onUpdateNodeMeta({ dirName: e.target.value })}
             disabled={disabled}
-            maxLength={80}
+            maxLength={120}
           />
         </label>
         <label className="studio-field">
@@ -126,7 +126,7 @@ export function PageStylePanel({
             onChange={(e) => onUpdateNodeMeta({ meta: e.target.value })}
             placeholder="可选简短标签"
             disabled={disabled}
-            maxLength={48}
+            maxLength={120}
           />
         </label>
       </div>
@@ -307,7 +307,7 @@ export function PageStylePanel({
           <input
             type="range"
             min={0}
-            max={1600}
+            max={2400}
             step={40}
             value={ps.contentMaxWidth ?? 0}
             onChange={(e) => {

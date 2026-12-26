@@ -26,22 +26,23 @@ export const StickerBorderStyleSchema = z.enum(['none', 'solid', 'dashed']);
 export const PageStickerSchema = z.object({
   id: z.string().min(1).max(64),
   kind: z.enum(['image', 'text']),
-  src: z.string().max(1000).optional(),
-  alt: z.string().max(240).optional(),
-  text: z.string().max(500).optional(),
+  src: z.string().max(2000).optional(),
+  alt: z.string().max(500).optional(),
+  text: z.string().max(2000).optional(),
   textColor: z.string().max(40).optional(),
   bgColor: z.string().max(40).optional(),
   borderStyle: StickerBorderStyleSchema.optional(),
-  fontFamily: z.string().max(200).optional(),
+  fontFamily: z.string().max(320).optional(),
   fontSizePx: z.number().min(8).max(160).optional(),
   x: z.number().min(0).max(100),
-  y: z.number().min(0).max(100),
-  widthPct: z.number().min(4).max(90),
+  y: z.number().min(0).max(100).default(30),
+  yPx: z.number().min(0).max(5000).optional(),
+  widthPct: z.number().min(4).max(100),
   rotation: z.number().min(-180).max(180),
   opacity: z.number().min(0.05).max(1),
   zIndex: z.number().int().min(-1).max(30),
   blendMode: StickerBlendModeSchema,
-  href: z.string().max(1000).optional(),
+  href: z.string().max(2000).optional(),
   mobileBehavior: StickerMobileBehaviorSchema,
 });
 
@@ -64,12 +65,12 @@ export const PageStyleSchema = z.object({
   inkMuted: z.string().max(40).optional(),
   link: z.string().max(40).optional(),
   rule: z.string().max(40).optional(),
-  bgImage: z.string().max(1000).optional(),
+  bgImage: z.string().max(2000).optional(),
   bgSize: BgSizeSchema.optional(),
   bgRepeat: BgRepeatSchema.optional(),
   bgOpacity: z.number().min(0).max(1).optional(),
   hideSidebar: z.boolean().optional(),
-  contentMaxWidth: z.number().min(0).max(1800).optional(),
+  contentMaxWidth: z.number().min(0).max(2400).optional(),
   filterPreset: FilterPresetSchema.optional(),
 });
 
@@ -116,53 +117,53 @@ export const SiteThemeSchema = z.object({
   selectionInk: z.string().max(40).optional(),
 
   // Background
-  bgImage: z.string().max(1000).optional(),
+  bgImage: z.string().max(2000).optional(),
   bgSize: BgSizeSchema.optional(),
   bgRepeat: BgRepeatSchema.optional(),
   bgFixed: z.boolean().optional(),
   bgOpacity: z.number().min(0).max(1).optional(),
 
   // Typography
-  bodyFont: z.string().max(240).optional(),
-  headingFont: z.string().max(240).optional(),
-  baseFontSize: z.number().min(10).max(24).optional(),
-  lineHeight: z.number().min(1.1).max(2.4).optional(),
-  letterSpacing: z.number().min(-0.05).max(0.3).optional(),
-  titleSize: z.number().min(14).max(64).optional(),
+  bodyFont: z.string().max(320).optional(),
+  headingFont: z.string().max(320).optional(),
+  baseFontSize: z.number().min(8).max(32).optional(),
+  lineHeight: z.number().min(1.0).max(3.0).optional(),
+  letterSpacing: z.number().min(-0.1).max(0.5).optional(),
+  titleSize: z.number().min(12).max(120).optional(),
   titleAlign: TitleAlignSchema.optional(),
-  titleLogoUrl: z.string().max(1000).optional(),
+  titleLogoUrl: z.string().max(2000).optional(),
 
   // Layout
   layoutMode: LayoutModeSchema.optional(),
-  leftColPct: z.number().min(24).max(60).optional(),
-  colGap: z.number().min(12).max(80).optional(),
-  pagePadding: z.number().min(8).max(64).optional(),
-  contentMaxWidth: z.number().min(0).max(1800).optional(),
+  leftColPct: z.number().min(20).max(65).optional(),
+  colGap: z.number().min(0).max(120).optional(),
+  pagePadding: z.number().min(0).max(120).optional(),
+  contentMaxWidth: z.number().min(0).max(2400).optional(),
 
   // Directory & Chrome
   dirColumns: DirColumnsSchema.optional(),
-  colNameLabel: z.string().max(40).optional(),
-  colUpdateLabel: z.string().max(40).optional(),
-  colMetaLabel: z.string().max(40).optional(),
-  parentDirLabel: z.string().max(80).optional(),
+  colNameLabel: z.string().max(60).optional(),
+  colUpdateLabel: z.string().max(60).optional(),
+  colMetaLabel: z.string().max(60).optional(),
+  parentDirLabel: z.string().max(100).optional(),
   showParentDir: z.boolean().optional(),
   showFooter: z.boolean().optional(),
   hrStyle: HrStyleSchema.optional(),
   iconStyle: IconStyleSchema.optional(),
-  faviconUrl: z.string().max(1000).optional(),
+  faviconUrl: z.string().max(2000).optional(),
 
   // Flair
   filterPreset: FilterPresetSchema.optional(),
   cursorStyle: CursorStyleSchema.optional(),
-  customCursorUrl: z.string().max(1000).optional(),
+  customCursorUrl: z.string().max(2000).optional(),
   linkHoverStyle: LinkHoverStyleSchema.optional(),
-  marqueeText: z.string().max(500).optional(),
+  marqueeText: z.string().max(1000).optional(),
   marqueePosition: MarqueePositionSchema.optional(),
   marqueeSpeed: MarqueeSpeedSchema.optional(),
 
   // Fonts & Escape Hatch
-  googleFonts: z.array(z.string().min(1).max(100)).max(30).optional(),
-  customCss: z.string().max(8000).optional(),
+  googleFonts: z.array(z.string().min(1).max(120)).max(60).optional(),
+  customCss: z.string().max(20000).optional(),
 });
 
 export type CustomFontFormat = z.infer<typeof CustomFontFormatSchema>;
@@ -278,16 +279,16 @@ export const ArchiveNodeSchema = z.object({
     .min(1)
     .max(64)
     .regex(/^[a-z0-9-]+$/, 'Slug must be lowercase alphanumeric or hyphens'),
-  dirName: z.string().min(1).max(80),
-  title: z.string().min(1).max(120),
+  dirName: z.string().min(1).max(120),
+  title: z.string().min(1).max(200),
   kind: ArchiveNodeKindSchema,
   parentId: z.string().min(1).max(64).nullable(),
   updatedAt: z.string().min(1),
   sizeKo: z.number().nonnegative(),
   html: z.string(),
-  meta: z.string().max(48).optional(),
+  meta: z.string().max(120).optional(),
   pageStyle: PageStyleSchema.optional(),
-  stickers: z.array(PageStickerSchema).max(30).optional(),
+  stickers: z.array(PageStickerSchema).max(50).optional(),
 });
 
 export type ArchiveNodeKind = z.infer<typeof ArchiveNodeKindSchema>;
@@ -299,7 +300,7 @@ export const SiteContentSchema = z
     serverSignature: z.string().min(1).max(180),
     nodes: z.array(ArchiveNodeSchema).min(1),
     theme: SiteThemeSchema.optional(),
-    customFonts: z.array(CustomFontSchema).max(15).optional(),
+    customFonts: z.array(CustomFontSchema).max(30).optional(),
   })
   .superRefine((data, ctx) => {
     const byId = new Map<string, ArchiveNode>();
@@ -410,7 +411,7 @@ export const OCTET_STREAM_ALLOWED_EXTENSIONS = [
 export const UploadContentTypeSchema = z.enum(ALLOWED_UPLOAD_CONTENT_TYPES);
 
 export const UploadPayloadSchema = z.object({
-  filename: z.string().min(1).max(160),
+  filename: z.string().min(1).max(240),
   contentType: UploadContentTypeSchema,
   base64: z.string().min(1),
 });

@@ -1,5 +1,6 @@
 import { isAuthenticatedRequest } from './_lib/auth.js';
 import {
+  PayloadTooLargeError,
   readJsonBody,
   sendJson,
   type ApiRequest,
@@ -20,7 +21,7 @@ export default async function handler(
   }
 
   if (!isAuthenticatedRequest(req.headers.cookie)) {
-    sendJson(res, 401, { error: '401 Unauthorized: editor session required' });
+    sendJson(res, 401, { error: '401 未授权：请先登录编辑模式。' });
     return;
   }
 
@@ -28,17 +29,20 @@ export default async function handler(
   try {
     body = await readJsonBody(req);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Invalid JSON request body';
-    const status = message.toLowerCase().includes('too large') ? 413 : 400;
-    sendJson(res, status, { error: message });
+    if (err instanceof PayloadTooLargeError) {
+      sendJson(res, 413, { error: err.message });
+      return;
+    }
+    sendJson(res, 400, {
+      error: err instanceof Error ? err.message : '请求 JSON 格式无效。',
+    });
     return;
   }
 
   const parsed = UploadPayloadSchema.safeParse(body);
   if (!parsed.success) {
     sendJson(res, 400, {
-      error: 'Invalid upload payload',
+      error: '不支持的文件格式或参数无效。',
       details: parsed.error.flatten(),
     });
     return;
@@ -47,7 +51,7 @@ export default async function handler(
   if (!resolveUploadExtension(parsed.data.filename, parsed.data.contentType)) {
     sendJson(res, 400, {
       error:
-        'Unsupported binary extension: application/octet-stream only allows .woff2, .ttf, .otf',
+        '不支持的二进制文件后缀：仅允许上传 .woff2、.ttf、.otf 字体文件。',
     });
     return;
   }
@@ -58,12 +62,12 @@ export default async function handler(
   const decoded = Buffer.from(cleanBase64, 'base64');
 
   if (decoded.length === 0) {
-    sendJson(res, 400, { error: 'Empty file payload' });
+    sendJson(res, 400, { error: '文件内容为空，无法上传。' });
     return;
   }
 
   if (decoded.length > MAX_UPLOAD_BYTES) {
-    sendJson(res, 413, { error: 'Payload too large: maximum file size is 6MB' });
+    sendJson(res, 413, { error: '文件超过 6 MB 上传限制。' });
     return;
   }
 
@@ -76,7 +80,7 @@ export default async function handler(
     sendJson(res, 200, { url, filename });
   } catch (err) {
     sendJson(res, 500, {
-      error: err instanceof Error ? err.message : 'Failed to upload media',
+      error: err instanceof Error ? err.message : '上传失败，请稍后重试。',
     });
   }
 }

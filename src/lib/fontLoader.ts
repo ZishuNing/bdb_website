@@ -28,12 +28,18 @@ function isSafeFontUrl(rawUrl: string): boolean {
   }
 }
 
-function findExistingFontLink(key: string): HTMLLinkElement | null {
+function findExistingFontLinkByFamily(
+  familyLower: string,
+): HTMLLinkElement | null {
   const links = document.head.querySelectorAll<HTMLLinkElement>(
     'link[data-bdb-gfont]',
   );
   for (const link of links) {
-    if (link.dataset.bdbGfont === key) {
+    if (link.dataset.bdbGfontFamily === familyLower) {
+      return link;
+    }
+    const key = link.dataset.bdbGfont ?? '';
+    if (key.split('|', 1)[0] === familyLower) {
       return link;
     }
   }
@@ -42,24 +48,47 @@ function findExistingFontLink(key: string): HTMLLinkElement | null {
 
 /**
  * Idempotently inject a Google Font stylesheet `<link>` via `fonts.loli.net`,
- * automatically falling back to `fonts.googleapis.com` if the mirror fails.
+ * automatically falling back to a fresh `fonts.googleapis.com` `<link>` if the mirror fails.
  */
 export function ensureGoogleFontLoaded(family: string, weights?: string): void {
   if (typeof document === 'undefined') return;
   const clean = normalizeGoogleFontName(family);
   if (!clean) return;
 
-  const key = `${clean.toLowerCase()}|${weights?.trim() ?? ''}`;
-  if (findExistingFontLink(key)) return;
+  const familyLower = clean.toLowerCase();
+  const cleanWeights = weights?.trim() ?? '';
+  const key = `${familyLower}|${cleanWeights}`;
+
+  const existing = findExistingFontLinkByFamily(familyLower);
+  if (existing) {
+    const existingKey = existing.dataset.bdbGfont ?? '';
+    const existingWeights = existingKey.split('|')[1] ?? '';
+    // Skip duplicates if exact match or a weighted stylesheet is already loaded.
+    if (existingKey === key || (existingWeights && !cleanWeights)) {
+      return;
+    }
+    // Upgrade weightless link to weighted link cleanly.
+    if (!existingWeights && cleanWeights) {
+      existing.remove();
+    } else {
+      return;
+    }
+  }
 
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.dataset.bdbGfont = key;
-  link.href = getGoogleFontCssUrl(clean, weights);
+  link.dataset.bdbGfontFamily = familyLower;
+  link.href = getGoogleFontCssUrl(clean, cleanWeights || undefined);
   link.onerror = () => {
-    if (link.dataset.bdbFallback === '1') return;
-    link.dataset.bdbFallback = '1';
-    link.href = getGoogleFontFallbackCssUrl(clean, weights);
+    const fallback = document.createElement('link');
+    fallback.rel = 'stylesheet';
+    fallback.dataset.bdbGfont = key;
+    fallback.dataset.bdbGfontFamily = familyLower;
+    fallback.dataset.bdbFallback = '1';
+    fallback.href = getGoogleFontFallbackCssUrl(clean, cleanWeights || undefined);
+    link.remove();
+    document.head.appendChild(fallback);
   };
   document.head.appendChild(link);
 }

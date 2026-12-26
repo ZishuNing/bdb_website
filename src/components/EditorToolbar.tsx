@@ -141,6 +141,7 @@ export function EditorToolbar({
 }: EditorToolbarProps): JSX.Element {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const audioFileInputRef = useRef<HTMLInputElement | null>(null);
+  const toolbarWrapRef = useRef<HTMLDivElement | null>(null);
   const [popover, setPopover] = useState<ActivePopover>('none');
 
   // 字号输入框状态
@@ -193,6 +194,37 @@ export function EditorToolbar({
   const currentFontSizeRaw =
     typeof textStyleAttrs.fontSize === 'string' ? textStyleAttrs.fontSize : '';
   const currentFontSizeNum = parseNumericFontSize(currentFontSizeRaw);
+  const currentColor =
+    typeof textStyleAttrs.color === 'string' && textStyleAttrs.color
+      ? textStyleAttrs.color
+      : '#000000';
+
+  // 点击浮层外部时自动关闭字号预设 / 字体选择器等临时弹窗
+  useEffect(() => {
+    if (popover === 'none') return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (toolbarWrapRef.current && !toolbarWrapRef.current.contains(event.target as Node)) {
+        setPopover('none');
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [popover]);
+
+  // Keep toolbar active states & input readouts synced across selection/transaction updates
+  const [, setToolbarTick] = useState(0);
+  useEffect(() => {
+    if (!editor) return;
+    const bump = () => setToolbarTick((n) => n + 1);
+    editor.on('selectionUpdate', bump);
+    editor.on('transaction', bump);
+    return () => {
+      editor.off('selectionUpdate', bump);
+      editor.off('transaction', bump);
+    };
+  }, [editor]);
 
   // 切换页面时关闭临时浮层
   useEffect(() => {
@@ -273,10 +305,6 @@ export function EditorToolbar({
     typeof textStyleAttrs.fontFamily === 'string' ? textStyleAttrs.fontFamily : '';
   const currentLetterSpacing =
     typeof textStyleAttrs.letterSpacing === 'string' ? textStyleAttrs.letterSpacing : '';
-  const currentColor =
-    typeof textStyleAttrs.color === 'string' && textStyleAttrs.color
-      ? textStyleAttrs.color
-      : '#000000';
   const highlightAttrs = editor.getAttributes('highlight');
   const currentHighlight =
     typeof highlightAttrs.color === 'string' ? highlightAttrs.color : '';
@@ -353,7 +381,11 @@ export function EditorToolbar({
   }
 
   function stepFontSize(direction: -1 | 1) {
-    const base = currentFontSizeNum ?? 13;
+    const computedBase = editor
+      ? Number.parseInt(window.getComputedStyle(editor.view.dom).fontSize, 10)
+      : 13;
+    const base =
+      currentFontSizeNum ?? (Number.isFinite(computedBase) && computedBase > 0 ? computedBase : 13);
     const delta =
       direction > 0
         ? base >= 48
@@ -509,10 +541,21 @@ export function EditorToolbar({
 
   function handleSetVideoAspect(aspect: VideoAspect) {
     if (!editor) return;
+    const { from } = editor.state.selection;
     if (isYoutubeSelected) {
-      editor.chain().focus().updateAttributes('youtube', { aspect }).run();
+      editor
+        .chain()
+        .focus()
+        .updateAttributes('youtube', { aspect })
+        .setNodeSelection(from)
+        .run();
     } else if (isVideoEmbedSelected) {
-      editor.chain().focus().updateAttributes('videoEmbed', { aspect }).run();
+      editor
+        .chain()
+        .focus()
+        .updateAttributes('videoEmbed', { aspect })
+        .setNodeSelection(from)
+        .run();
     }
   }
 
@@ -568,25 +611,30 @@ export function EditorToolbar({
     setPopover('none');
   }
 
-  function handleSetImageWidthPct(pct: number) {
+  function handleSetImageWidthPct(pct: number, preserveFocus = true) {
     if (!editor) return;
     const clamped = Math.min(100, Math.max(10, Math.round(pct)));
-    editor.chain().focus().updateAttributes('image', { width: `${clamped}%` }).run();
+    const { from } = editor.state.selection;
+    const chain = preserveFocus ? editor.chain().focus() : editor.chain();
+    chain.updateAttributes('image', { width: `${clamped}%` }).setNodeSelection(from).run();
   }
 
   function handleSetImageAlign(align: ImageAlign) {
     if (!editor) return;
-    editor.chain().focus().updateAttributes('image', { align }).run();
+    const { from } = editor.state.selection;
+    editor.chain().focus().updateAttributes('image', { align }).setNodeSelection(from).run();
   }
 
   function handleSetImageBorder(border: ImageBorder) {
     if (!editor) return;
-    editor.chain().focus().updateAttributes('image', { border }).run();
+    const { from } = editor.state.selection;
+    editor.chain().focus().updateAttributes('image', { border }).setNodeSelection(from).run();
   }
 
   function handleSetImageFilter(filter: ImageFilter) {
     if (!editor) return;
-    editor.chain().focus().updateAttributes('image', { filter }).run();
+    const { from } = editor.state.selection;
+    editor.chain().focus().updateAttributes('image', { filter }).setNodeSelection(from).run();
   }
 
   function handleOpenAltEditor() {
@@ -597,7 +645,13 @@ export function EditorToolbar({
   function handleApplyAlt(event: FormEvent) {
     event.preventDefault();
     if (!editor) return;
-    editor.chain().focus().updateAttributes('image', { alt: selectedAltDraft.trim() }).run();
+    const { from } = editor.state.selection;
+    editor
+      .chain()
+      .focus()
+      .updateAttributes('image', { alt: selectedAltDraft.trim() })
+      .setNodeSelection(from)
+      .run();
     setEditingAlt(false);
   }
 
@@ -609,10 +663,12 @@ export function EditorToolbar({
   function handleApplyAudioTitle(event: FormEvent) {
     event.preventDefault();
     if (!editor) return;
+    const { from } = editor.state.selection;
     editor
       .chain()
       .focus()
       .updateAttributes('audioBlock', { title: selectedAudioTitleDraft.trim() })
+      .setNodeSelection(from)
       .run();
     setEditingAudioTitle(false);
   }
@@ -625,7 +681,7 @@ export function EditorToolbar({
   }
 
   return (
-    <div className="bdb-toolbar-wrap">
+    <div className="bdb-toolbar-wrap" ref={toolbarWrapRef}>
       <div className="bdb-toolbar-rows" role="toolbar" aria-label="富文本排版工具栏">
         {/* 第一行：撤销/重做、段落、字体选择器、自由字号、行高、字距 */}
         <div className="bdb-toolbar bdb-toolbar--row">
@@ -1511,7 +1567,7 @@ export function EditorToolbar({
                 step={1}
                 aria-label="图片宽度百分比"
                 value={currentImageWidthPct}
-                onChange={(e) => handleSetImageWidthPct(Number.parseInt(e.target.value, 10))}
+                onChange={(e) => handleSetImageWidthPct(Number.parseInt(e.target.value, 10), false)}
               />
               <span className="bdb-range-value">{currentImageWidthPct}%</span>
             </label>
@@ -1709,6 +1765,13 @@ export function EditorToolbar({
           <button
             type="button"
             className="bdb-inline-btn"
+            onClick={() => editor.chain().focus().insertParagraphAfter().run()}
+          >
+            下方插段落
+          </button>
+          <button
+            type="button"
+            className="bdb-inline-btn"
             onClick={() => editor.chain().focus().removeColumnsBlock().run()}
           >
             删除分栏
@@ -1771,6 +1834,13 @@ export function EditorToolbar({
           <button
             type="button"
             className="bdb-inline-btn"
+            onClick={() => editor.chain().focus().insertParagraphAfter().run()}
+          >
+            下方插段落
+          </button>
+          <button
+            type="button"
+            className="bdb-inline-btn"
             onClick={() => editor.chain().focus().unwrapBoxBlock().run()}
           >
             拆除外框
@@ -1782,6 +1852,13 @@ export function EditorToolbar({
       {isDetailsActive && !disabled && !isImageSelected && !isVideoSelected && !isAudioSelected && (
         <div className="bdb-inline-bar bdb-media-bar" role="region" aria-label="折叠抽屉设置">
           <span className="bdb-inline-label">折叠抽屉:</span>
+          <button
+            type="button"
+            className="bdb-inline-btn"
+            onClick={() => editor.chain().focus().insertParagraphAfter().run()}
+          >
+            下方插段落
+          </button>
           <button
             type="button"
             className="bdb-inline-btn"

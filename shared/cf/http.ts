@@ -1,7 +1,7 @@
 const MAX_BODY_BYTES = 9 * 1024 * 1024; // 9 MB (covers ~6MB binary in base64)
 
 export class PayloadTooLargeError extends Error {
-  constructor(message = 'Request payload too large (max ~6MB file)') {
+  constructor(message = '请求体超过大小限制（单文件最大 6 MB）。') {
     super(message);
     this.name = 'PayloadTooLargeError';
   }

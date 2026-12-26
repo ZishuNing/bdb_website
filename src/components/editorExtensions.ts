@@ -1,5 +1,6 @@
 import { Extension, Node, mergeAttributes } from '@tiptap/react';
 import type { Editor } from '@tiptap/react';
+import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import TextAlign from '@tiptap/extension-text-align';
@@ -140,6 +141,9 @@ declare module '@tiptap/core' {
         aspect?: VideoAspect;
       }) => ReturnType;
     };
+    insertParagraphAfter: {
+      insertParagraphAfter: () => ReturnType;
+    };
     columnsBlock: {
       insertColumns: (ratio?: ColumnsRatio) => ReturnType;
       setColumnsRatio: (ratio: ColumnsRatio) => ReturnType;
@@ -273,6 +277,36 @@ function findAncestorNode(
   }
   return null;
 }
+
+/**
+ * Utility extension providing `insertParagraphAfter()` so users can always escape
+ * container blocks (Columns, Box, Details) cleanly even when they are the last block.
+ */
+export const BlockEscape = Extension.create({
+  name: 'blockEscape',
+
+  addCommands() {
+    return {
+      insertParagraphAfter:
+        () =>
+        ({ state, tr, dispatch }) => {
+          const found =
+            findAncestorNode(state, 'columnsBlock') ??
+            findAncestorNode(state, 'boxBlock') ??
+            findAncestorNode(state, 'detailsBlock');
+          if (!found) return false;
+          const insertPos = found.pos + found.node.nodeSize;
+          if (!dispatch) return true;
+          const para = state.schema.nodes.paragraph.create();
+          tr.insert(insertPos, para);
+          tr.setSelection(TextSelection.near(tr.doc.resolve(insertPos + 1)));
+          tr.scrollIntoView();
+          dispatch(tr);
+          return true;
+        },
+    };
+  },
+});
 
 /**
  * Custom FontSize attribute layered onto TipTap's TextStyle mark (supports 8px–200px).
@@ -521,12 +555,72 @@ export const ArchiveYoutube = Youtube.extend({
           ),
         renderHTML: () => ({}),
       },
+      start: {
+        default: 0,
+        parseHTML: (element: HTMLElement) => {
+          const rawStart = element.getAttribute('start');
+          if (rawStart && /^\d+$/.test(rawStart)) {
+            return Number.parseInt(rawStart, 10);
+          }
+          const src = element.getAttribute('src');
+          if (src) {
+            try {
+              const url = new URL(src);
+              const t = url.searchParams.get('start') ?? url.searchParams.get('t');
+              return parseTimeToSeconds(t);
+            } catch {
+              return 0;
+            }
+          }
+          return 0;
+        },
+      },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'div[data-youtube-video] iframe',
+        getAttrs: (node) => {
+          if (!(node instanceof HTMLElement)) return false;
+          const wrapper = node.closest('[data-youtube-video]');
+          return {
+            aspect: normalizeVideoAspect(
+              wrapper?.getAttribute('data-aspect') ?? node.getAttribute('data-aspect'),
+            ),
+          };
+        },
+      },
+    ];
+  },
+
+  addCommands() {
+    return {
+      ...this.parent?.(),
+      setYoutubeVideo:
+        (options) =>
+        ({ commands }) => {
+          if (!options.src || !YOUTUBE_URL_RE.test(options.src)) return false;
+          return commands.insertContent([
+            {
+              type: this.name,
+              attrs: options,
+            },
+            { type: 'paragraph' },
+          ]);
+        },
     };
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    const parentResult = this.parent?.({ node, HTMLAttributes });
     const aspect = normalizeVideoAspect(node.attrs.aspect);
+    // Strip aspect from HTMLAttributes passed to parent so iframe doesn't receive it
+    const cleanAttrs: Record<string, unknown> = { ...HTMLAttributes };
+    delete cleanAttrs.aspect;
+    delete cleanAttrs['data-aspect'];
+
+    const parentResult = this.parent?.({ node, HTMLAttributes: cleanAttrs });
     if (Array.isArray(parentResult) && parentResult.length >= 2) {
       const wrapperAttrs: Record<string, unknown> =
         typeof parentResult[1] === 'object' && parentResult[1] !== null
@@ -628,14 +722,17 @@ export const VideoEmbed = Node.create({
           if (!isAllowedVideoEmbedSrc(options.src)) {
             return false;
           }
-          return commands.insertContent({
-            type: this.name,
-            attrs: {
-              src: options.src,
-              provider: options.provider,
-              aspect: normalizeVideoAspect(options.aspect),
+          return commands.insertContent([
+            {
+              type: this.name,
+              attrs: {
+                src: options.src,
+                provider: options.provider,
+                aspect: normalizeVideoAspect(options.aspect),
+              },
             },
-          });
+            { type: 'paragraph' },
+          ]);
         },
     };
   },
@@ -891,10 +988,12 @@ export const BoxBlock = Node.create({
         ({ state, tr, dispatch }) => {
           const found = findAncestorNode(state, this.name);
           if (!found) return false;
-          if (dispatch) {
-            tr.replaceWith(found.pos, found.pos + found.node.nodeSize, found.node.content);
-            dispatch(tr);
-          }
+          if (!dispatch) return true;
+          const prevPos = found.pos;
+          tr.replaceWith(found.pos, found.pos + found.node.nodeSize, found.node.content);
+          const safePos = Math.min(prevPos + 1, tr.doc.content.size);
+          tr.setSelection(TextSelection.near(tr.doc.resolve(safePos)));
+          dispatch(tr);
           return true;
         },
     };
@@ -1121,6 +1220,9 @@ export type ParsedVideoUrl =
   | { kind: 'embed'; provider: VideoProvider; src: string }
   | { kind: 'invalid'; error: string };
 
+const YOUTUBE_URL_RE =
+  /^https?:\/\/(?:(?:www|m)\.)?(?:youtube\.com|youtube-nocookie\.com|youtu\.be)\//i;
+
 function isAllowedVideoEmbedSrc(src: string): boolean {
   try {
     const url = new URL(src);
@@ -1326,6 +1428,7 @@ export function createEditorExtensions() {
     FontSize,
     LetterSpacing,
     LineHeight,
+    BlockEscape,
     Highlight.configure({
       multicolor: true,
     }),

@@ -37,6 +37,10 @@
   border-radius: 0;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 html,
 body {
   margin: 0;
@@ -108,23 +112,24 @@ body {
 
 /* ---------- Atmosphere Filter Presets ---------- */
 
-.archive-page[data-filter='invert'] .archive-top,
-.archive-page[data-filter='invert'] .archive-left,
-.archive-page[data-filter='invert'] .archive-right-stage,
-.archive-page[data-filter='invert'] .archive-footer {
-  filter: invert(1);
-}
+/* Note: 'invert' is applied mathematically to CSS color tokens + background layer
+   in themeEngine.ts so edges stay seamless, edit chrome stays crisp, and no CSS
+   filter creates a containing block that breaks `position: fixed`. */
 
 .archive-page[data-filter='high-contrast'] .archive-top,
 .archive-page[data-filter='high-contrast'] .archive-left,
-.archive-page[data-filter='high-contrast'] .archive-right-stage,
+.archive-page[data-filter='high-contrast'] .archive-stage-content .archive-content,
+.archive-page[data-filter='high-contrast'] .archive-stage-content .bdb-editor-body,
+.archive-page[data-filter='high-contrast'] .sticker-item-visitor,
 .archive-page[data-filter='high-contrast'] .archive-footer {
   filter: grayscale(100%) contrast(140%);
 }
 
 .archive-page[data-filter='green-terminal'] .archive-top,
 .archive-page[data-filter='green-terminal'] .archive-left,
-.archive-page[data-filter='green-terminal'] .archive-right-stage,
+.archive-page[data-filter='green-terminal'] .archive-stage-content .archive-content,
+.archive-page[data-filter='green-terminal'] .archive-stage-content .bdb-editor-body,
+.archive-page[data-filter='green-terminal'] .sticker-item-visitor,
 .archive-page[data-filter='green-terminal'] .archive-footer {
   text-shadow: 0 0 6px rgba(124, 255, 122, 0.38);
 }
@@ -133,7 +138,7 @@ body {
   content: '';
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 30;
   pointer-events: none;
   background: repeating-linear-gradient(
     to bottom,
@@ -149,7 +154,7 @@ body {
   content: '';
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 30;
   pointer-events: none;
   opacity: 0.08;
   background-image: radial-gradient(rgba(0, 0, 0, 0.65) 0.5px, transparent 0.5px);
@@ -183,9 +188,14 @@ body {
 }
 
 .archive-marquee-track {
-  display: inline-flex;
-  min-width: 200%;
+  display: flex;
+  width: max-content;
   animation: bdb-marquee 22s linear infinite;
+}
+
+.archive-marquee-group {
+  display: flex;
+  flex-shrink: 0;
 }
 
 .archive-marquee[data-speed='slow'] .archive-marquee-track {
@@ -209,7 +219,7 @@ body {
     transform: translateX(0);
   }
   100% {
-    transform: translateX(-33.333%);
+    transform: translateX(-50%);
   }
 }
 
@@ -281,7 +291,8 @@ body {
   background-color: #ffffff;
   border: 1px solid #000000;
   padding: 0 4px;
-  min-width: 80px;
+  min-width: 48px;
+  width: 100%;
   max-width: 100%;
 }
 
@@ -449,10 +460,14 @@ body {
   min-height: 220px;
 }
 
+/* Zero box-model difference between Sticker Edit Mode and Visitor/Preview Mode! */
 .archive-right-stage-sticker-edit {
-  min-height: 440px;
-  border: 1px dashed #000000;
-  padding: 10px;
+  outline: 1px dashed rgba(0, 0, 0, 0.55);
+  outline-offset: 2px;
+}
+
+.archive-right-stage-sticker-edit .archive-stage-content {
+  pointer-events: none;
 }
 
 .archive-stage-content {
@@ -1070,12 +1085,23 @@ body {
 .sticker-item {
   position: absolute;
   left: var(--sx, 50%);
-  top: var(--sy, 30%);
   width: var(--sw, 28%);
   max-width: 100%;
+  user-select: none;
+}
+
+/* Height-independent top-center pixel anchor (default for all v2+ stickers) */
+.sticker-item-px {
+  top: var(--sy-px, 0px);
+  transform: translate(-50%, 0) rotate(var(--srot, 0deg));
+  transform-origin: center top;
+}
+
+/* Legacy percentage fallback for pre-yPx stickers */
+.sticker-item-legacy-pct {
+  top: var(--sy, 30%);
   transform: translate(-50%, -50%) rotate(var(--srot, 0deg));
   transform-origin: center center;
-  user-select: none;
 }
 
 .sticker-item-visitor {
@@ -1210,7 +1236,7 @@ body {
 
 .edit-bar {
   position: relative;
-  z-index: 40;
+  z-index: 60;
   margin-bottom: 10px;
   padding: 7px 9px;
   border: 1px solid #000000;
@@ -1303,7 +1329,55 @@ body {
   gap: 8px;
 }
 
+.edit-sticker-notice {
+  position: relative;
+  z-index: 60;
+  margin-bottom: 10px;
+  padding: 5px 9px;
+  border: 1px dashed #000000;
+  background-color: #f8f8f8;
+  color: #000000;
+  font-family: var(--mono);
+  font-size: 11px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sticker-stage-footer-hint {
+  margin-top: 8px;
+  padding: 4px 8px;
+  border: 1px dashed #999999;
+  background-color: #ffffff;
+  color: #555555;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.sticker-range-num {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sticker-range-num input[type='range'] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sticker-num-input {
+  width: 68px;
+  flex: 0 0 68px;
+  padding: 2px 5px;
+  font-size: 11px;
+}
+
 .edit-folder-hint {
+  position: relative;
+  z-index: 60;
   margin-bottom: 10px;
   padding: 6px 9px;
   border: 1px dashed #000000;
@@ -1318,7 +1392,7 @@ body {
 
 .studio-panel {
   position: relative;
-  z-index: 40;
+  z-index: 60;
   margin-bottom: 12px;
   padding: 10px 12px;
   border: 1px solid #000000;
@@ -1783,8 +1857,12 @@ body {
 
   /* Responsive Mobile Sticker Behaviors */
   .sticker-item-visitor[data-mobile-behavior='scale'] {
-    left: clamp(12%, var(--sx, 50%), 88%);
-    width: min(85%, var(--sw, 28%));
+    width: min(92%, var(--sw, 28%));
+    left: clamp(
+      calc(min(var(--sw, 28%), 92%) / 2),
+      var(--sx, 50%),
+      calc(100% - min(var(--sw, 28%), 92%) / 2)
+    );
   }
 
   .sticker-item-visitor[data-mobile-behavior='hide'],
@@ -1831,6 +1909,11 @@ body {
 
   .archive-page[data-dir-cols='name-update-meta'][data-icon-style='none'] {
     --dir-cols: minmax(0, 1fr) 124px 58px;
+  }
+
+  .dir-header-grid,
+  .dir-row {
+    column-gap: 6px;
   }
 
   .dir-row,

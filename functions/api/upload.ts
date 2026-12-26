@@ -17,7 +17,7 @@ const MAX_UPLOAD_BYTES = 6 * 1024 * 1024; // 6 MB
 export async function onRequestPost(context: CfContext): Promise<Response> {
   if (!(await isAuthenticatedRequest(context.request, context.env))) {
     return jsonResponse(401, {
-      error: '401 Unauthorized: editor session required',
+      error: '401 未授权：请先登录编辑模式。',
     });
   }
 
@@ -29,14 +29,14 @@ export async function onRequestPost(context: CfContext): Promise<Response> {
       return jsonResponse(413, { error: err.message });
     }
     return jsonResponse(400, {
-      error: err instanceof Error ? err.message : 'Invalid JSON request body',
+      error: err instanceof Error ? err.message : '请求 JSON 格式无效。',
     });
   }
 
   const parsed = UploadPayloadSchema.safeParse(body);
   if (!parsed.success) {
     return jsonResponse(400, {
-      error: 'Invalid upload payload',
+      error: '不支持的文件格式或参数无效。',
       details: parsed.error.flatten(),
     });
   }
@@ -44,7 +44,7 @@ export async function onRequestPost(context: CfContext): Promise<Response> {
   if (!resolveUploadExtension(parsed.data.filename, parsed.data.contentType)) {
     return jsonResponse(400, {
       error:
-        'Unsupported binary extension: application/octet-stream only allows .woff2, .ttf, .otf',
+        '不支持的二进制文件后缀：仅允许上传 .woff2、.ttf、.otf 字体文件。',
     });
   }
 
@@ -56,16 +56,16 @@ export async function onRequestPost(context: CfContext): Promise<Response> {
   try {
     decoded = base64ToBytes(cleanBase64);
   } catch {
-    return jsonResponse(400, { error: 'Invalid base64 file payload' });
+    return jsonResponse(400, { error: '文件 Base64 编码无效。' });
   }
 
   if (decoded.byteLength === 0) {
-    return jsonResponse(400, { error: 'Empty file payload' });
+    return jsonResponse(400, { error: '文件内容为空，无法上传。' });
   }
 
   if (decoded.byteLength > MAX_UPLOAD_BYTES) {
     return jsonResponse(413, {
-      error: 'Payload too large: maximum file size is 6MB',
+      error: '文件超过 6 MB 上传限制。',
     });
   }
 
@@ -77,7 +77,7 @@ export async function onRequestPost(context: CfContext): Promise<Response> {
     return jsonResponse(200, { url, filename });
   } catch (err) {
     return jsonResponse(500, {
-      error: err instanceof Error ? err.message : 'Failed to upload media',
+      error: err instanceof Error ? err.message : '上传失败，请稍后重试。',
     });
   }
 }

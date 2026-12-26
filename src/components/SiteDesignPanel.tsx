@@ -229,7 +229,10 @@ export function SiteDesignPanel({
               role="tab"
               aria-selected={subTab === id}
               className={`retro-btn${subTab === id ? ' retro-btn-active' : ''}`}
-              onClick={() => setSubTab(id)}
+              onClick={() => {
+                setSubTab(id);
+                setUploadError(null);
+              }}
             >
               [ {label} ]
             </button>
@@ -453,8 +456,8 @@ export function SiteDesignPanel({
               <span>左栏宽度 ({theme.leftColPct}%)</span>
               <input
                 type="range"
-                min={24}
-                max={60}
+                min={20}
+                max={65}
                 value={theme.leftColPct}
                 onChange={(e) =>
                   onUpdateTheme({ leftColPct: Number(e.target.value) })
@@ -466,8 +469,8 @@ export function SiteDesignPanel({
               <span>双栏间距 ({theme.colGap}px)</span>
               <input
                 type="range"
-                min={12}
-                max={80}
+                min={0}
+                max={120}
                 value={theme.colGap}
                 onChange={(e) =>
                   onUpdateTheme({ colGap: Number(e.target.value) })
@@ -479,8 +482,8 @@ export function SiteDesignPanel({
               <span>页面外边距 ({theme.pagePadding}px)</span>
               <input
                 type="range"
-                min={8}
-                max={64}
+                min={0}
+                max={120}
                 value={theme.pagePadding}
                 onChange={(e) =>
                   onUpdateTheme({ pagePadding: Number(e.target.value) })
@@ -499,7 +502,7 @@ export function SiteDesignPanel({
               <input
                 type="range"
                 min={0}
-                max={1600}
+                max={2400}
                 step={40}
                 value={theme.contentMaxWidth}
                 onChange={(e) =>
@@ -581,7 +584,7 @@ export function SiteDesignPanel({
                   onUpdateTheme({ parentDirLabel: e.target.value })
                 }
                 disabled={disabled}
-                maxLength={80}
+                maxLength={100}
               />
             </label>
             <label className="studio-field">
@@ -594,7 +597,7 @@ export function SiteDesignPanel({
                   onUpdateTheme({ colNameLabel: e.target.value })
                 }
                 disabled={disabled}
-                maxLength={40}
+                maxLength={60}
               />
             </label>
             <label className="studio-field">
@@ -607,7 +610,7 @@ export function SiteDesignPanel({
                   onUpdateTheme({ colUpdateLabel: e.target.value })
                 }
                 disabled={disabled}
-                maxLength={40}
+                maxLength={60}
               />
             </label>
             <label className="studio-field">
@@ -620,7 +623,7 @@ export function SiteDesignPanel({
                   onUpdateTheme({ colMetaLabel: e.target.value })
                 }
                 disabled={disabled}
-                maxLength={40}
+                maxLength={60}
               />
             </label>
           </div>
@@ -682,8 +685,8 @@ export function SiteDesignPanel({
               <span>标题字号 ({theme.titleSize}px)</span>
               <input
                 type="range"
-                min={14}
-                max={64}
+                min={12}
+                max={120}
                 value={theme.titleSize}
                 onChange={(e) =>
                   onUpdateTheme({ titleSize: Number(e.target.value) })
@@ -838,8 +841,8 @@ export function SiteDesignPanel({
               <span>基础字号 ({theme.baseFontSize}px)</span>
               <input
                 type="range"
-                min={10}
-                max={24}
+                min={8}
+                max={32}
                 value={theme.baseFontSize}
                 onChange={(e) =>
                   onUpdateTheme({ baseFontSize: Number(e.target.value) })
@@ -851,8 +854,8 @@ export function SiteDesignPanel({
               <span>全局行高 ({theme.lineHeight.toFixed(2)})</span>
               <input
                 type="range"
-                min={110}
-                max={240}
+                min={100}
+                max={300}
                 step={5}
                 value={Math.round(theme.lineHeight * 100)}
                 onChange={(e) =>
@@ -865,8 +868,8 @@ export function SiteDesignPanel({
               <span>全局字距 ({theme.letterSpacing.toFixed(2)}em)</span>
               <input
                 type="range"
-                min={-5}
-                max={30}
+                min={-10}
+                max={50}
                 value={Math.round(theme.letterSpacing * 100)}
                 onChange={(e) =>
                   onUpdateTheme({ letterSpacing: Number(e.target.value) / 100 })
@@ -1152,7 +1155,7 @@ export function SiteDesignPanel({
                 onChange={(e) => onUpdateTheme({ marqueeText: e.target.value })}
                 placeholder="例如：BRACKETDOTBRACKET // NEW WORK ONLINE 2026 ///"
                 disabled={disabled}
-                maxLength={500}
+                maxLength={1000}
               />
             </label>
             <div className="studio-grid studio-grid-2">
@@ -1206,7 +1209,7 @@ export function SiteDesignPanel({
                 onChange={(e) => onUpdateTheme({ customCss: e.target.value })}
                 placeholder="/* 例如：.archive-title { letter-spacing: 0.12em; } */"
                 disabled={disabled}
-                maxLength={8000}
+                maxLength={20000}
               />
               {theme.customCss && (
                 <div className="studio-row-wrap">

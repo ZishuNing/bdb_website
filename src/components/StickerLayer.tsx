@@ -1,4 +1,7 @@
 import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -18,9 +21,16 @@ import type {
 import { ensureGoogleFontLoaded } from '../lib/fontLoader';
 import { isSafeHrefUrl, isSafeMediaUrl } from '../lib/themeEngine';
 
+const MAX_STICKERS = 50;
+const MAX_STICKER_Y_PX = 5000;
+const DRAG_MAX_Y_PX = 3000;
+const BASE_STAGE_MIN_HEIGHT = 220;
+const STAGE_BOTTOM_PAD = 24;
+
 export interface StickerToolbarProps {
   stickers: readonly PageSticker[];
   selectedStickerId: string | null;
+  stageRef: RefObject<HTMLDivElement | null>;
   customFonts: readonly CustomFont[];
   googleFonts: readonly string[];
   disabled?: boolean;
@@ -59,7 +69,65 @@ function round1(val: number): number {
   return Math.round(val * 10) / 10;
 }
 
-function renderStickerVisual(sticker: PageSticker) {
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(max-width: 820px)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mql = window.matchMedia('(max-width: 820px)');
+    const handleChange = (event: MediaQueryListEvent) => {
+      setIsMobile(event.matches);
+    };
+    setIsMobile(mql.matches);
+    mql.addEventListener('change', handleChange);
+    return () => {
+      mql.removeEventListener('change', handleChange);
+    };
+  }, []);
+
+  return isMobile;
+}
+
+function getDefaultNewStickerYPx(
+  stageRef: RefObject<HTMLDivElement | null>,
+  count: number,
+): number {
+  const contentEl = stageRef.current?.querySelector<HTMLElement>(
+    '.archive-stage-content',
+  );
+  const contentHeight = contentEl?.getBoundingClientRect().height ?? 160;
+  const base = Math.max(20, Math.round(contentHeight + 24));
+  const stagger = (count % 4) * 32;
+  return clamp(base + stagger, 0, DRAG_MAX_Y_PX);
+}
+
+function resolveCurrentYPxFromStage(
+  sticker: PageSticker,
+  stageRef: RefObject<HTMLDivElement | null>,
+): number {
+  if (typeof sticker.yPx === 'number') {
+    return sticker.yPx;
+  }
+  const stageEl = stageRef.current;
+  if (!stageEl) return 0;
+  const stageRect = stageEl.getBoundingClientRect();
+  const node = stageEl.querySelector<HTMLElement>(
+    `[data-sticker-id="${CSS.escape(sticker.id)}"]`,
+  );
+  const unrotatedHeight = node?.offsetHeight ?? 0;
+  return round1(
+    clamp((sticker.y / 100) * stageRect.height - unrotatedHeight / 2, 0, MAX_STICKER_Y_PX),
+  );
+}
+
+function renderStickerVisual(
+  sticker: PageSticker,
+  onImageLoad?: () => void,
+) {
   if (sticker.kind === 'image') {
     if (!isSafeMediaUrl(sticker.src)) {
       return <div className="sticker-broken">[无效图片]</div>;
@@ -70,6 +138,7 @@ function renderStickerVisual(sticker: PageSticker) {
         alt={sticker.alt ?? ''}
         className="sticker-img"
         draggable={false}
+        onLoad={onImageLoad}
       />
     );
   }
@@ -96,6 +165,7 @@ function renderStickerVisual(sticker: PageSticker) {
 export function StickerToolbar({
   stickers,
   selectedStickerId,
+  stageRef,
   customFonts,
   googleFonts,
   disabled = false,
@@ -115,7 +185,7 @@ export function StickerToolbar({
   const selected =
     stickers.find((item) => item.id === selectedStickerId) ?? null;
 
-  const canAddMore = stickers.length < 30;
+  const canAddMore = stickers.length < MAX_STICKERS;
 
   const createImageSticker = (src: string, alt = '') => {
     const offset = (stickers.length % 5) * 6;
@@ -124,8 +194,9 @@ export function StickerToolbar({
       kind: 'image',
       src,
       alt,
-      x: clamp(50 + offset - 10, 15, 85),
-      y: clamp(32 + offset, 15, 80),
+      x: clamp(50 + offset - 12, 15, 85),
+      y: 30,
+      yPx: getDefaultNewStickerYPx(stageRef, stickers.length),
       widthPct: 28,
       rotation: 0,
       opacity: 1,
@@ -139,7 +210,7 @@ export function StickerToolbar({
 
   const handleUploadFile = async (file: File) => {
     if (!canAddMore) {
-      setError('单页最多添加 30 个贴纸');
+      setError(`单页最多添加 ${MAX_STICKERS} 个贴纸`);
       return;
     }
     setUploading(true);
@@ -163,7 +234,7 @@ export function StickerToolbar({
       return;
     }
     if (!canAddMore) {
-      setError('单页最多添加 30 个贴纸');
+      setError(`单页最多添加 ${MAX_STICKERS} 个贴纸`);
       return;
     }
     setError(null);
@@ -174,7 +245,7 @@ export function StickerToolbar({
 
   const handleAddTextSticker = () => {
     if (!canAddMore) {
-      setError('单页最多添加 30 个贴纸');
+      setError(`单页最多添加 ${MAX_STICKERS} 个贴纸`);
       return;
     }
     setError(null);
@@ -187,8 +258,9 @@ export function StickerToolbar({
       bgColor: '#ffffff',
       borderStyle: 'solid',
       fontSizePx: 18,
-      x: clamp(48 + offset - 10, 15, 85),
-      y: clamp(28 + offset, 15, 80),
+      x: clamp(48 + offset - 12, 15, 85),
+      y: 30,
+      yPx: getDefaultNewStickerYPx(stageRef, stickers.length),
       widthPct: 32,
       rotation: -4,
       opacity: 1,
@@ -200,12 +272,17 @@ export function StickerToolbar({
     onSelectSticker(sticker.id);
   };
 
+  const selectedYPx = selected
+    ? Math.round(resolveCurrentYPxFromStage(selected, stageRef))
+    : 0;
+  const ySliderMax = Math.max(1200, Math.ceil((selectedYPx + 400) / 200) * 200);
+
   return (
     <div className="studio-panel" role="region" aria-label="贴纸图层控制栏">
       <div className="studio-panel-head">
         <span className="studio-panel-title">
-          贴纸图层模式（可直接拖拽移动、拉动右下角缩放，共 {stickers.length}/30
-          个）
+          贴纸图层模式（像素级锚定，编辑与访客预览 100% 一致，共{' '}
+          {stickers.length}/{MAX_STICKERS} 个）
         </span>
         <div className="studio-row-wrap">
           <input
@@ -299,6 +376,7 @@ export function StickerToolbar({
           <div className="sticker-inspector-head">
             <span className="studio-section-title">
               已选贴纸属性 ({selected.kind === 'image' ? '图片/GIF' : '文字'})
+              {typeof selected.yPx !== 'number' ? ' · 旧版百分比定位' : ''}
             </span>
             <div className="studio-row-wrap">
               <button
@@ -320,17 +398,89 @@ export function StickerToolbar({
             </div>
           </div>
 
-          <div className="studio-grid studio-grid-4">
+          <div className="studio-grid studio-grid-2">
+            <label className="studio-field">
+              <span>横向位置 X ({round1(selected.x)}%)</span>
+              <div className="sticker-range-num">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={0.5}
+                  value={selected.x}
+                  onChange={(e) =>
+                    onUpdateSticker(selected.id, {
+                      x: clamp(Number(e.target.value), 0, 100),
+                    })
+                  }
+                  disabled={disabled}
+                />
+                <input
+                  type="number"
+                  className="studio-input sticker-num-input"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={round1(selected.x)}
+                  onChange={(e) => {
+                    const num = Number(e.target.value);
+                    if (!Number.isNaN(num)) {
+                      onUpdateSticker(selected.id, { x: clamp(num, 0, 100) });
+                    }
+                  }}
+                  disabled={disabled}
+                />
+              </div>
+            </label>
+
+            <label className="studio-field">
+              <span>纵向位置 Y ({selectedYPx}px，距顶部)</span>
+              <div className="sticker-range-num">
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.min(MAX_STICKER_Y_PX, ySliderMax)}
+                  step={2}
+                  value={selectedYPx}
+                  onChange={(e) =>
+                    onUpdateSticker(selected.id, {
+                      yPx: clamp(Number(e.target.value), 0, MAX_STICKER_Y_PX),
+                    })
+                  }
+                  disabled={disabled}
+                />
+                <input
+                  type="number"
+                  className="studio-input sticker-num-input"
+                  min={0}
+                  max={MAX_STICKER_Y_PX}
+                  step={1}
+                  value={selectedYPx}
+                  onChange={(e) => {
+                    const num = Number(e.target.value);
+                    if (!Number.isNaN(num)) {
+                      onUpdateSticker(selected.id, {
+                        yPx: clamp(Math.round(num), 0, MAX_STICKER_Y_PX),
+                      });
+                    }
+                  }}
+                  disabled={disabled}
+                />
+              </div>
+            </label>
+          </div>
+
+          <div className="studio-grid studio-grid-4 studio-mt-sm">
             <label className="studio-field">
               <span>宽度 ({Math.round(selected.widthPct)}%)</span>
               <input
                 type="range"
                 min={4}
-                max={90}
+                max={100}
                 value={Math.round(selected.widthPct)}
                 onChange={(e) =>
                   onUpdateSticker(selected.id, {
-                    widthPct: Number(e.target.value),
+                    widthPct: clamp(Number(e.target.value), 4, 100),
                   })
                 }
                 disabled={disabled}
@@ -456,7 +606,7 @@ export function StickerToolbar({
                   onChange={(e) =>
                     onUpdateSticker(selected.id, { text: e.target.value })
                   }
-                  maxLength={500}
+                  maxLength={2000}
                   disabled={disabled}
                 />
               </label>
@@ -466,7 +616,7 @@ export function StickerToolbar({
                 <input
                   type="range"
                   min={8}
-                  max={120}
+                  max={160}
                   value={selected.fontSizePx ?? 18}
                   onChange={(e) =>
                     onUpdateSticker(selected.id, {
@@ -592,8 +742,8 @@ export function StickerToolbar({
       ) : (
         <p className="studio-hint">
           {stickers.length === 0
-            ? '点击上方按钮上传透明 PNG / GIF 或添加文字贴纸，随后可在下方页面画布中自由拖拽定位与缩放。'
-            : '点击页面中的任意贴纸（或上方编号标签）即可调整旋转、透明度、层级、混合模式与移动端显示方式。'}
+            ? '点击上方按钮上传透明 PNG / GIF 或添加文字贴纸，默认放置于正文下方并采用像素级定位，与访客视图完全一致。'
+            : '点击画布中任意贴纸（或上方编号标签）即可拖拽定位、缩放或调整旋转/透明度/层级/混合模式。'}
         </p>
       )}
     </div>
@@ -606,10 +756,9 @@ interface DragSession {
   startClientX: number;
   startClientY: number;
   startX: number;
-  startY: number;
+  startYPx: number;
   startWidthPct: number;
   stageWidth: number;
-  stageHeight: number;
 }
 
 export function StickerLayer({
@@ -622,6 +771,88 @@ export function StickerLayer({
   onUpdateSticker,
 }: StickerLayerProps) {
   const dragRef = useRef<DragSession | null>(null);
+  const itemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const isMobile = useIsMobileViewport();
+
+  const recomputeStageMinHeight = useCallback(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+
+    if (stickers.length === 0) {
+      stageEl.style.minHeight = '';
+      return;
+    }
+
+    const stageRect = stageEl.getBoundingClientRect();
+    let maxBottom = 0;
+
+    for (const sticker of stickers) {
+      // Only pixel-anchored stickers expand stage height (avoids feedback loop on legacy y% stickers).
+      if (typeof sticker.yPx !== 'number') continue;
+      // On mobile visitor/preview mode, excluded stickers do not take overlay height.
+      if (
+        isMobile &&
+        !isEditMode &&
+        (sticker.mobileBehavior === 'below' ||
+          sticker.mobileBehavior === 'hide')
+      ) {
+        continue;
+      }
+
+      const el = itemRefs.current.get(sticker.id);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.height <= 0) continue;
+      const bottom = rect.bottom - stageRect.top;
+      if (bottom > maxBottom) {
+        maxBottom = bottom;
+      }
+    }
+
+    if (maxBottom > 0) {
+      const required = Math.max(
+        BASE_STAGE_MIN_HEIGHT,
+        Math.ceil(maxBottom + STAGE_BOTTOM_PAD),
+      );
+      stageEl.style.minHeight = `${required}px`;
+    } else {
+      stageEl.style.minHeight = '';
+    }
+  }, [isEditMode, isMobile, stageRef, stickers]);
+
+  useLayoutEffect(() => {
+    recomputeStageMinHeight();
+
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        if (stageRef.current) {
+          stageRef.current.style.minHeight = '';
+        }
+      };
+    }
+
+    const observer = new ResizeObserver(() => {
+      recomputeStageMinHeight();
+    });
+
+    for (const el of itemRefs.current.values()) {
+      observer.observe(el);
+    }
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [recomputeStageMinHeight, stageRef]);
+
+  // Reset stage minHeight cleanly when StickerLayer unmounts (e.g. switching to Content Edit tab)
+  useEffect(() => {
+    const stageEl = stageRef.current;
+    return () => {
+      if (stageEl) {
+        stageEl.style.minHeight = '';
+      }
+    };
+  }, [stageRef]);
 
   if (stickers.length === 0) return null;
 
@@ -636,8 +867,23 @@ export function StickerLayer({
     event.preventDefault();
     event.stopPropagation();
 
-    const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0 || rect.height <= 0) return;
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+    const rect = stageEl.getBoundingClientRect();
+    if (rect.width <= 0) return;
+
+    const stickerEl = itemRefs.current.get(sticker.id);
+    const unrotatedHeight = stickerEl?.offsetHeight ?? 0;
+    const startYPx =
+      typeof sticker.yPx === 'number'
+        ? sticker.yPx
+        : round1(
+            clamp(
+              (sticker.y / 100) * rect.height - unrotatedHeight / 2,
+              0,
+              DRAG_MAX_Y_PX,
+            ),
+          );
 
     onSelectSticker(sticker.id);
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -648,10 +894,9 @@ export function StickerLayer({
       startClientX: event.clientX,
       startClientY: event.clientY,
       startX: sticker.x,
-      startY: sticker.y,
+      startYPx,
       startWidthPct: sticker.widthPct,
       stageWidth: rect.width,
-      stageHeight: rect.height,
     };
   };
 
@@ -670,20 +915,16 @@ export function StickerLayer({
         0,
         100,
       );
-      const nextY = clamp(
-        session.startY + (dy / session.stageHeight) * 100,
-        0,
-        100,
-      );
+      const nextYPx = clamp(session.startYPx + dy, 0, DRAG_MAX_Y_PX);
       onUpdateSticker(session.stickerId, {
         x: round1(nextX),
-        y: round1(nextY),
+        yPx: round1(nextYPx),
       });
     } else {
       const nextWidth = clamp(
         session.startWidthPct + (dx / session.stageWidth) * 100,
         4,
-        90,
+        100,
       );
       onUpdateSticker(session.stickerId, {
         widthPct: round1(nextWidth),
@@ -699,6 +940,14 @@ export function StickerLayer({
     dragRef.current = null;
   };
 
+  const setItemRef = (id: string) => (el: HTMLDivElement | null) => {
+    if (el) {
+      itemRefs.current.set(id, el);
+    } else {
+      itemRefs.current.delete(id);
+    }
+  };
+
   return (
     <>
       {stickers.map((sticker) => {
@@ -708,19 +957,23 @@ export function StickerLayer({
           : undefined;
         const isInteractiveVisitor = !isEditMode && Boolean(safeHref);
         const computedZ = sticker.zIndex < 0 ? 0 : sticker.zIndex + 2;
+        const hasPxAnchor = typeof sticker.yPx === 'number';
 
         const style = {
           '--sx': `${sticker.x}%`,
-          '--sy': `${sticker.y}%`,
+          ...(hasPxAnchor
+            ? { '--sy-px': `${sticker.yPx}px` }
+            : { '--sy': `${sticker.y}%` }),
           '--sw': `${sticker.widthPct}%`,
           '--srot': `${sticker.rotation}deg`,
           opacity: sticker.opacity,
           zIndex: computedZ,
           mixBlendMode: sticker.blendMode,
-        } as CSSProperties;
+        } as unknown as CSSProperties;
 
         const className = [
           'sticker-item',
+          hasPxAnchor ? 'sticker-item-px' : 'sticker-item-legacy-pct',
           isEditMode ? 'sticker-item-editable' : 'sticker-item-visitor',
           isInteractiveVisitor ? 'sticker-item-linked' : '',
           isSelected ? 'sticker-item-selected' : '',
@@ -728,12 +981,14 @@ export function StickerLayer({
           .filter(Boolean)
           .join(' ');
 
-        const visual = renderStickerVisual(sticker);
+        const visual = renderStickerVisual(sticker, recomputeStageMinHeight);
 
         if (isEditMode) {
           return (
             <div
               key={sticker.id}
+              ref={setItemRef(sticker.id)}
+              data-sticker-id={sticker.id}
               className={className}
               style={style}
               data-mobile-behavior={sticker.mobileBehavior}
@@ -774,6 +1029,8 @@ export function StickerLayer({
           return (
             <div
               key={sticker.id}
+              ref={setItemRef(sticker.id)}
+              data-sticker-id={sticker.id}
               className={className}
               style={style}
               data-mobile-behavior={sticker.mobileBehavior}
@@ -799,6 +1056,8 @@ export function StickerLayer({
         return (
           <div
             key={sticker.id}
+            ref={setItemRef(sticker.id)}
+            data-sticker-id={sticker.id}
             className={className}
             style={style}
             data-mobile-behavior={sticker.mobileBehavior}

@@ -36,6 +36,15 @@ const ALLOWED_STYLE_PROPERTIES = new Set([
   'grid-template-columns',
   'gap',
   'text-transform',
+  'font-weight',
+  'font-style',
+  'font-variant',
+  'text-decoration',
+  'vertical-align',
+  'object-fit',
+  'white-space',
+  'word-break',
+  'box-sizing',
 ]);
 
 const ALLOWED_TAGS = [
@@ -145,7 +154,11 @@ function normalizeAllowedAudioSrc(rawSrc: string): string | null {
   const trimmed = rawSrc.trim();
   if (!trimmed) return null;
 
-  if (trimmed.startsWith('/api/media') || trimmed.startsWith('/uploads/')) {
+  if (
+    trimmed.startsWith('/api/media?') ||
+    trimmed.startsWith('/api/media/') ||
+    trimmed.startsWith('/uploads/')
+  ) {
     return trimmed;
   }
 

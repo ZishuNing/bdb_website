@@ -124,8 +124,32 @@ export function isSafeHrefUrl(rawUrl: string | undefined): boolean {
   }
 }
 
+/**
+ * Mathematically inverts a #rgb / #rrggbb hex color so `filterPreset: 'invert'`
+ * produces clean edge-to-edge palette inversion with zero CSS stacking-context
+ * or `position: fixed` containment side effects.
+ */
+function invertHexColor(raw: string): string {
+  const trimmed = raw.trim();
+  const shortMatch = /^#([0-9a-fA-F]{3})$/.exec(trimmed);
+  if (shortMatch) {
+    const [r, g, b] = shortMatch[1].split('');
+    return invertHexColor(`#${r}${r}${g}${g}${b}${b}`);
+  }
+  const fullMatch = /^#([0-9a-fA-F]{6})$/.exec(trimmed);
+  if (!fullMatch) return raw;
+  const hex = fullMatch[1];
+  const r = 255 - Number.parseInt(hex.slice(0, 2), 16);
+  const g = 255 - Number.parseInt(hex.slice(2, 4), 16);
+  const b = 255 - Number.parseInt(hex.slice(4, 6), 16);
+  const toHex = (n: number) => n.toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
 export interface EffectiveVisuals {
   cssVars: CSSProperties;
+  effectiveBg: string;
+  effectiveInk: string;
   bgLayerStyle: CSSProperties | null;
   bgFixed: boolean;
   filterPreset: FilterPreset;
@@ -137,13 +161,33 @@ export function resolveEffectiveVisuals(
   theme: ResolvedSiteTheme,
   pageStyle?: PageStyle,
 ): EffectiveVisuals {
-  const bg = pageStyle?.bg?.trim() || theme.bg;
-  const ink = pageStyle?.ink?.trim() || theme.ink;
-  const inkMuted = pageStyle?.inkMuted?.trim() || theme.inkMuted;
-  const link = pageStyle?.link?.trim() || theme.link;
-  const rule = pageStyle?.rule?.trim() || theme.rule;
+  const rawBg = pageStyle?.bg?.trim() || theme.bg;
+  const rawInk = pageStyle?.ink?.trim() || theme.ink;
+  const rawInkMuted = pageStyle?.inkMuted?.trim() || theme.inkMuted;
+  const rawLink = pageStyle?.link?.trim() || theme.link;
+  const rawRule = pageStyle?.rule?.trim() || theme.rule;
   const filterPreset: FilterPreset =
     pageStyle?.filterPreset ?? theme.filterPreset;
+
+  const isInverted = filterPreset === 'invert';
+  const bg = isInverted ? invertHexColor(rawBg) : rawBg;
+  const ink = isInverted ? invertHexColor(rawInk) : rawInk;
+  const inkMuted = isInverted ? invertHexColor(rawInkMuted) : rawInkMuted;
+  const link = isInverted ? invertHexColor(rawLink) : rawLink;
+  const rule = isInverted ? invertHexColor(rawRule) : rawRule;
+  const linkVisited = isInverted
+    ? invertHexColor(theme.linkVisited)
+    : theme.linkVisited;
+  const linkActive = isInverted
+    ? invertHexColor(theme.linkActive)
+    : theme.linkActive;
+  const selectionBg = isInverted
+    ? invertHexColor(theme.selectionBg)
+    : theme.selectionBg;
+  const selectionInk = isInverted
+    ? invertHexColor(theme.selectionInk)
+    : theme.selectionInk;
+
   const contentMaxWidth =
     pageStyle?.contentMaxWidth && pageStyle.contentMaxWidth > 0
       ? pageStyle.contentMaxWidth
@@ -175,10 +219,10 @@ export function resolveEffectiveVisuals(
     '--ink-muted': inkMuted,
     '--rule': rule,
     '--link': link,
-    '--link-visited': theme.linkVisited,
-    '--link-active': theme.linkActive,
-    '--selection-bg': theme.selectionBg,
-    '--selection-ink': theme.selectionInk,
+    '--link-visited': linkVisited,
+    '--link-active': linkActive,
+    '--selection-bg': selectionBg,
+    '--selection-ink': selectionInk,
     '--body-font': theme.bodyFont || DEFAULT_SITE_THEME.bodyFont,
     '--heading-font':
       theme.headingFont?.trim() || theme.bodyFont || DEFAULT_SITE_THEME.bodyFont,
@@ -206,11 +250,14 @@ export function resolveEffectiveVisuals(
       backgroundRepeat: bgRepeat,
       backgroundPosition: 'center center',
       opacity: Math.max(0, Math.min(1, bgOpacity)),
+      ...(isInverted ? { filter: 'invert(1)' } : {}),
     };
   }
 
   return {
     cssVars: vars as CSSProperties,
+    effectiveBg: bg,
+    effectiveInk: ink,
     bgLayerStyle,
     bgFixed: theme.bgFixed,
     filterPreset,
