@@ -26,6 +26,9 @@ async function handleMedia(
     if (asset.contentType === 'image/svg+xml') {
       headers.set('Content-Security-Policy', 'sandbox');
     }
+    if (asset.contentType.startsWith('font/')) {
+      headers.set('Access-Control-Allow-Origin', '*');
+    }
 
     return new Response(headOnly ? null : asset.bytes, {
       status: 200,

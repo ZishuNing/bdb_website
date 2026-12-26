@@ -27,7 +27,7 @@ export function sendJson(
   res.end(JSON.stringify(body));
 }
 
-const MAX_BODY_BYTES = 6 * 1024 * 1024; // 6 MB (covers ~4MB binary in base64)
+const MAX_BODY_BYTES = 9 * 1024 * 1024; // 9 MB (covers ~6MB binary in base64)
 
 export async function readJsonBody(req: ApiRequest): Promise<unknown> {
   if (req.body !== undefined && req.body !== null) {
@@ -43,7 +43,7 @@ export async function readJsonBody(req: ApiRequest): Promise<unknown> {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
     if (total > MAX_BODY_BYTES) {
-      throw new Error('Request payload too large (max ~4MB file)');
+      throw new Error('Request payload too large (max ~6MB file)');
     }
     chunks.push(buf);
   }

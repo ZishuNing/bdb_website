@@ -32,15 +32,48 @@ const EXT_CONTENT_TYPES: Record<string, string> = {
   '.gif': 'image/gif',
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.webm': 'audio/webm',
 };
 
-const MIME_TO_EXT: Record<UploadPayload['contentType'], string> = {
+const MIME_TO_EXT: Partial<Record<UploadPayload['contentType'], string>> = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
   'image/gif': '.gif',
   'image/webp': '.webp',
   'image/svg+xml': '.svg',
+  'image/x-icon': '.ico',
+  'image/vnd.microsoft.icon': '.ico',
+  'font/woff2': '.woff2',
+  'application/font-woff2': '.woff2',
+  'font/ttf': '.ttf',
+  'application/x-font-ttf': '.ttf',
+  'font/otf': '.otf',
+  'application/x-font-otf': '.otf',
+  'audio/mpeg': '.mp3',
+  'audio/ogg': '.ogg',
+  'audio/wav': '.wav',
+  'audio/webm': '.webm',
 };
+
+const OCTET_FONT_EXTS = new Set(['.woff2', '.ttf', '.otf']);
+
+export function resolveUploadExtension(
+  original: string,
+  contentType: UploadPayload['contentType'],
+): string | null {
+  if (contentType === 'application/octet-stream') {
+    const ext = path.extname(original).toLowerCase();
+    return OCTET_FONT_EXTS.has(ext) ? ext : null;
+  }
+  return MIME_TO_EXT[contentType] ?? null;
+}
 
 export function sanitizeFilename(
   original: string,
@@ -53,7 +86,7 @@ export function sanitizeFilename(
       .replace(/[^a-z0-9-_]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 48) || 'media';
-  const ext = MIME_TO_EXT[contentType] ?? '.bin';
+  const ext = resolveUploadExtension(original, contentType) ?? '.bin';
   const stamp = Date.now().toString(36);
   const rand = Math.random().toString(36).slice(2, 6);
   return `${stamp}-${rand}-${safeBase}${ext}`;

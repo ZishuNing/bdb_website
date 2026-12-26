@@ -36,6 +36,9 @@ export default async function handler(
     if (asset.contentType === 'image/svg+xml') {
       res.setHeader('Content-Security-Policy', 'sandbox');
     }
+    if (asset.contentType.startsWith('font/')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
     res.end(req.method === 'HEAD' ? undefined : asset.buffer);
   } catch (err) {
     sendJson(res, 500, {

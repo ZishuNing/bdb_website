@@ -1,4 +1,9 @@
-import type { SiteContent, UploadPayload } from '../../shared/schema';
+import {
+  ALLOWED_UPLOAD_CONTENT_TYPES,
+  type SiteContent,
+  type UploadContentType,
+  type UploadPayload,
+} from '../../shared/schema';
 
 export type StorageMode = 'github' | 'local';
 
@@ -36,15 +41,38 @@ export class ApiError extends Error {
   }
 }
 
-const ALLOWED_UPLOAD_TYPES = new Set<UploadPayload['contentType']>([
+const ALLOWED_IMAGE_TYPES = new Set<UploadContentType>([
   'image/png',
   'image/jpeg',
   'image/gif',
   'image/webp',
   'image/svg+xml',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
 ]);
 
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+const ALLOWED_ASSET_TYPES = new Set<UploadContentType>(
+  ALLOWED_UPLOAD_CONTENT_TYPES,
+);
+
+const EXT_TO_ASSET_TYPE: Record<string, UploadContentType> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.webm': 'audio/webm',
+};
+
+const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
 
 async function parseErrorMessage(response: Response): Promise<string> {
   try {
@@ -114,17 +142,35 @@ export async function logout(): Promise<LogoutResponse> {
   });
 }
 
-function inferContentType(file: File): UploadPayload['contentType'] | null {
-  if (ALLOWED_UPLOAD_TYPES.has(file.type as UploadPayload['contentType'])) {
-    return file.type as UploadPayload['contentType'];
+function getFileExtension(filename: string): string {
+  const lower = filename.toLowerCase();
+  const dotIdx = lower.lastIndexOf('.');
+  return dotIdx >= 0 ? lower.slice(dotIdx) : '';
+}
+
+function inferImageContentType(file: File): UploadContentType | null {
+  if (ALLOWED_IMAGE_TYPES.has(file.type as UploadContentType)) {
+    return file.type as UploadContentType;
   }
-  const lower = file.name.toLowerCase();
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
-  if (lower.endsWith('.gif')) return 'image/gif';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  if (lower.endsWith('.svg')) return 'image/svg+xml';
-  return null;
+  const ext = getFileExtension(file.name);
+  const mapped = EXT_TO_ASSET_TYPE[ext];
+  return mapped && ALLOWED_IMAGE_TYPES.has(mapped) ? mapped : null;
+}
+
+function inferAssetContentType(file: File): UploadContentType | null {
+  const ext = getFileExtension(file.name);
+  const byExt = EXT_TO_ASSET_TYPE[ext];
+
+  // Prefer explicit font/audio/image extension mapping when browser reports empty or octet-stream
+  if (!file.type || file.type === 'application/octet-stream') {
+    return byExt ?? null;
+  }
+
+  if (ALLOWED_ASSET_TYPES.has(file.type as UploadContentType)) {
+    return file.type as UploadContentType;
+  }
+
+  return byExt ?? null;
 }
 
 function fileToBase64(file: File): Promise<string> {
@@ -149,16 +195,12 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-export async function uploadMedia(file: File): Promise<UploadResponse> {
-  const contentType = inferContentType(file);
-  if (!contentType) {
-    throw new ApiError(
-      400,
-      '不支持的文件格式，仅支持 PNG、JPG、GIF、WebP、SVG。',
-    );
-  }
+async function performUpload(
+  file: File,
+  contentType: UploadContentType,
+): Promise<UploadResponse> {
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new ApiError(413, '文件超过 4 MB 上传限制。');
+    throw new ApiError(413, '文件超过 6 MB 上传限制。');
   }
 
   const base64 = await fileToBase64(file);
@@ -172,4 +214,30 @@ export async function uploadMedia(file: File): Promise<UploadResponse> {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export async function uploadMedia(file: File): Promise<UploadResponse> {
+  const contentType = inferImageContentType(file);
+  if (!contentType) {
+    throw new ApiError(
+      400,
+      '不支持的图片格式，仅支持 PNG、JPG、GIF、WebP、SVG、ICO。',
+    );
+  }
+  return performUpload(file, contentType);
+}
+
+/**
+ * Upload any supported creative archive asset: images/GIFs/ICO, custom fonts
+ * (.woff2/.ttf/.otf), or audio (.mp3/.ogg/.wav/.webm), up to 6 MB.
+ */
+export async function uploadAsset(file: File): Promise<UploadResponse> {
+  const contentType = inferAssetContentType(file);
+  if (!contentType) {
+    throw new ApiError(
+      400,
+      '不支持的文件格式，支持图片（PNG/JPG/GIF/WebP/SVG/ICO）、字体（WOFF2/TTF/OTF）及音频（MP3/OGG/WAV/WEBM）。',
+    );
+  }
+  return performUpload(file, contentType);
 }

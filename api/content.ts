@@ -75,7 +75,12 @@ export default async function handler(
         prev.dirName !== node.dirName ||
         prev.slug !== node.slug ||
         prev.kind !== node.kind ||
-        prev.parentId !== node.parentId;
+        prev.parentId !== node.parentId ||
+        (prev.meta ?? '') !== (node.meta ?? '') ||
+        JSON.stringify(prev.pageStyle ?? null) !==
+          JSON.stringify(node.pageStyle ?? null) ||
+        JSON.stringify(prev.stickers ?? null) !==
+          JSON.stringify(node.stickers ?? null);
 
       return {
         ...node,

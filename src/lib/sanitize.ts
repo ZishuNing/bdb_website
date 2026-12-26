@@ -22,6 +22,20 @@ const ALLOWED_STYLE_PROPERTIES = new Set([
   'margin-left',
   'margin-right',
   'display',
+  'letter-spacing',
+  'line-height',
+  'padding',
+  'border',
+  'border-style',
+  'border-color',
+  'border-width',
+  'border-radius',
+  'filter',
+  'opacity',
+  'aspect-ratio',
+  'grid-template-columns',
+  'gap',
+  'text-transform',
 ]);
 
 const ALLOWED_TAGS = [
@@ -42,6 +56,8 @@ const ALLOWED_TAGS = [
   'del',
   'mark',
   'span',
+  'sup',
+  'sub',
   'a',
   'ul',
   'ol',
@@ -53,6 +69,16 @@ const ALLOWED_TAGS = [
   'div',
   'figure',
   'figcaption',
+  'details',
+  'summary',
+  'audio',
+  'source',
+  'table',
+  'thead',
+  'tbody',
+  'tr',
+  'th',
+  'td',
   'img',
   'iframe',
 ];
@@ -64,16 +90,34 @@ const ALLOWED_ATTR = [
   'src',
   'alt',
   'title',
+  'type',
   'width',
   'height',
   'style',
   'class',
+  'open',
+  'controls',
+  'loop',
+  'preload',
+  'colspan',
+  'rowspan',
   'data-youtube-video',
   'data-video-embed',
   'data-provider',
   'data-align',
   'data-width',
   'data-color',
+  'data-columns',
+  'data-ratio',
+  'data-box',
+  'data-box-border',
+  'data-box-bg',
+  'data-box-pad',
+  'data-filter',
+  'data-border',
+  'data-aspect',
+  'data-caption',
+  'data-audio-title',
   'allow',
   'allowfullscreen',
   'frameborder',
@@ -97,6 +141,23 @@ function normalizeAllowedIframeSrc(rawSrc: string): string | null {
   }
 }
 
+function normalizeAllowedAudioSrc(rawSrc: string): string | null {
+  const trimmed = rawSrc.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith('/api/media') || trimmed.startsWith('/uploads/')) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 function sanitizeInlineStyle(rawStyle: string): string {
   const safeDeclarations: string[] = [];
   for (const part of rawStyle.split(';')) {
@@ -106,7 +167,7 @@ function sanitizeInlineStyle(rawStyle: string): string {
     const value = part.slice(colonIdx + 1).trim();
     if (!prop || !value) continue;
     if (!ALLOWED_STYLE_PROPERTIES.has(prop)) continue;
-    if (/url\s*\(|expression\s*\(|javascript:/i.test(value)) continue;
+    if (/url\s*\(|expression\s*\(|javascript:|@import/i.test(value)) continue;
     safeDeclarations.push(`${prop}: ${value}`);
   }
   return safeDeclarations.join('; ');
@@ -138,6 +199,28 @@ function ensureSanitizerHooks(): void {
         'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
       );
       node.setAttribute('allowfullscreen', 'true');
+    }
+
+    if (tag === 'source') {
+      const src = node.getAttribute('src') ?? '';
+      const safeSrc = normalizeAllowedAudioSrc(src);
+      if (!safeSrc) {
+        node.remove();
+        return;
+      }
+      node.setAttribute('src', safeSrc);
+    }
+
+    if (tag === 'audio') {
+      if (node.hasAttribute('src')) {
+        const safeSrc = normalizeAllowedAudioSrc(node.getAttribute('src') ?? '');
+        if (safeSrc) {
+          node.setAttribute('src', safeSrc);
+        } else {
+          node.removeAttribute('src');
+        }
+      }
+      node.setAttribute('controls', '');
     }
 
     if (tag === 'a') {

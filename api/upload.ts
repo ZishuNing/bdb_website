@@ -5,10 +5,10 @@ import {
   type ApiRequest,
   type ApiResponse,
 } from './_lib/http.js';
-import { getStorage } from './_lib/storage.js';
+import { getStorage, resolveUploadExtension } from './_lib/storage.js';
 import { UploadPayloadSchema } from '../shared/schema.js';
 
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
+const MAX_UPLOAD_BYTES = 6 * 1024 * 1024; // 6 MB
 
 export default async function handler(
   req: ApiRequest,
@@ -44,18 +44,26 @@ export default async function handler(
     return;
   }
 
+  if (!resolveUploadExtension(parsed.data.filename, parsed.data.contentType)) {
+    sendJson(res, 400, {
+      error:
+        'Unsupported binary extension: application/octet-stream only allows .woff2, .ttf, .otf',
+    });
+    return;
+  }
+
   const cleanBase64 = parsed.data.base64
     .replace(/^data:[^;]+;base64,/i, '')
     .replace(/\s+/g, '');
   const decoded = Buffer.from(cleanBase64, 'base64');
 
   if (decoded.length === 0) {
-    sendJson(res, 400, { error: 'Empty image payload' });
+    sendJson(res, 400, { error: 'Empty file payload' });
     return;
   }
 
   if (decoded.length > MAX_UPLOAD_BYTES) {
-    sendJson(res, 413, { error: 'Payload too large: maximum file size is 4MB' });
+    sendJson(res, 413, { error: 'Payload too large: maximum file size is 6MB' });
     return;
   }
 

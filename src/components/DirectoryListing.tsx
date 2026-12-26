@@ -7,6 +7,7 @@ import {
   getNodePath,
   type ArchiveNode,
   type ArchiveNodeKind,
+  type ResolvedSiteTheme,
 } from '../../shared/schema';
 import {
   ActiveDocumentIcon,
@@ -22,11 +23,13 @@ export interface DirectoryListingProps {
   currentFolderLabel: string;
   activeNodeId: string | null;
   parentHref: string;
+  theme: ResolvedSiteTheme;
   dirtyNodeIds?: ReadonlySet<string>;
   isEditMode?: boolean;
   disabled?: boolean;
   onCreateNode?: (kind: ArchiveNodeKind, name: string) => void;
-  onRenameNode?: (nodeId: string, newName: string) => void;
+  onRenameNode?: (nodeId: string, newName: string, newMeta?: string) => void;
+  onMoveSibling?: (nodeId: string, direction: 'up' | 'down') => void;
   onDeleteNode?: (nodeId: string) => void;
 }
 
@@ -36,11 +39,13 @@ export function DirectoryListing({
   currentFolderLabel,
   activeNodeId,
   parentHref,
+  theme,
   dirtyNodeIds,
   isEditMode = false,
   disabled = false,
   onCreateNode,
   onRenameNode,
+  onMoveSibling,
   onDeleteNode,
 }: DirectoryListingProps) {
   const [creatingKind, setCreatingKind] = useState<ArchiveNodeKind | null>(
@@ -50,18 +55,19 @@ export function DirectoryListing({
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [renameMetaValue, setRenameMetaValue] = useState('');
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const createInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
-  // Reset transient inline forms when navigating folders or leaving edit mode
   useEffect(() => {
     setCreatingKind(null);
     setCreateName('');
     setRenamingId(null);
     setRenameValue('');
+    setRenameMetaValue('');
     setConfirmDeleteId(null);
   }, [currentFolderId, isEditMode]);
 
@@ -82,6 +88,10 @@ export function DirectoryListing({
 
   const visibleChildren = getChildren(nodes, currentFolderId);
   const rootCount = getChildren(nodes, null).length;
+
+  const showUpdateCol = theme.dirColumns !== 'name-only';
+  const showMetaCol = theme.dirColumns === 'name-update-meta';
+  const showIconCol = theme.iconStyle !== 'none';
 
   const openCreateForm = (kind: ArchiveNodeKind) => {
     setRenamingId(null);
@@ -104,15 +114,17 @@ export function DirectoryListing({
     setConfirmDeleteId(null);
     setRenamingId(node.id);
     setRenameValue(node.dirName);
+    setRenameMetaValue(node.meta ?? '');
   };
 
   const handleRenameSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = renameValue.trim();
     if (!trimmed || !renamingId || !onRenameNode) return;
-    onRenameNode(renamingId, trimmed);
+    onRenameNode(renamingId, trimmed, renameMetaValue.trim());
     setRenamingId(null);
     setRenameValue('');
+    setRenameMetaValue('');
   };
 
   const openDeleteConfirm = (nodeId: string) => {
@@ -127,20 +139,53 @@ export function DirectoryListing({
     setConfirmDeleteId(null);
   };
 
+  const renderParentIcon = () => {
+    if (theme.iconStyle === 'ascii') {
+      return <span className="apache-ascii-icon">[..]</span>;
+    }
+    return <ParentDirIcon />;
+  };
+
+  const renderNodeIcon = (node: ArchiveNode, isActive: boolean) => {
+    const useFolderIcon = node.kind === 'folder' || node.parentId === null;
+    if (theme.iconStyle === 'ascii') {
+      if (useFolderIcon) {
+        return (
+          <span className="apache-ascii-icon">
+            {isActive ? '[OPEN]' : '[DIR]'}
+          </span>
+        );
+      }
+      return (
+        <span className="apache-ascii-icon">
+          {isActive ? '[*]' : '[DOC]'}
+        </span>
+      );
+    }
+    if (useFolderIcon) {
+      return isActive ? <OpenFolderIcon /> : <ClosedFolderIcon />;
+    }
+    return isActive ? <ActiveDocumentIcon /> : <DocumentIcon />;
+  };
+
   return (
     <nav className="dir-list" aria-label="Archive directory listing">
-      <div className="dir-row dir-row-parent">
-        <span className="dir-cell-icon">
-          <ParentDirIcon />
-        </span>
-        <span className="dir-cell-name">
-          <Link href={parentHref} className="apache-link">
-            Parent Directory
-          </Link>
-        </span>
-        <span className="dir-cell-update" aria-hidden="true" />
-        <span className="dir-cell-size">-</span>
-      </div>
+      {theme.showParentDir && (
+        <div className="dir-row dir-row-parent">
+          {showIconCol && (
+            <span className="dir-cell-icon">{renderParentIcon()}</span>
+          )}
+          <span className="dir-cell-name">
+            <Link href={parentHref} className="apache-link">
+              {theme.parentDirLabel || 'Parent Directory'}
+            </Link>
+          </span>
+          {showUpdateCol && (
+            <span className="dir-cell-update" aria-hidden="true" />
+          )}
+          {showMetaCol && <span className="dir-cell-meta">-</span>}
+        </div>
+      )}
 
       {visibleChildren.length === 0 && (
         <div className="dir-empty-row">
@@ -148,33 +193,26 @@ export function DirectoryListing({
         </div>
       )}
 
-      {visibleChildren.map((node) => {
+      {visibleChildren.map((node, index) => {
         const isActive = node.id === activeNodeId;
         const isDirty = isEditMode && Boolean(dirtyNodeIds?.has(node.id));
         const href = getNodePath(nodes, node.id);
-        const useFolderIcon = node.kind === 'folder' || node.parentId === null;
         const cannotDelete = node.parentId === null && rootCount <= 1;
         const descendantCount =
           confirmDeleteId === node.id && node.kind === 'folder'
             ? getDescendantIds(nodes, node.id).size
             : 0;
+        const isFirst = index === 0;
+        const isLast = index === visibleChildren.length - 1;
 
         return (
           <div key={node.id} className="dir-item-wrap">
             <div className={`dir-row${isActive ? ' dir-row-active' : ''}`}>
-              <span className="dir-cell-icon">
-                {useFolderIcon ? (
-                  isActive ? (
-                    <OpenFolderIcon />
-                  ) : (
-                    <ClosedFolderIcon />
-                  )
-                ) : isActive ? (
-                  <ActiveDocumentIcon />
-                ) : (
-                  <DocumentIcon />
-                )}
-              </span>
+              {showIconCol && (
+                <span className="dir-cell-icon">
+                  {renderNodeIcon(node, isActive)}
+                </span>
+              )}
               <span className="dir-cell-name">
                 {isActive ? (
                   <span className="dir-active-label" aria-current="page">
@@ -191,10 +229,14 @@ export function DirectoryListing({
                   </span>
                 )}
               </span>
-              <span className="dir-cell-update">
-                {formatApacheDate(node.updatedAt)}
-              </span>
-              <span className="dir-cell-size">{node.sizeKo} Ko</span>
+              {showUpdateCol && (
+                <span className="dir-cell-update">
+                  {formatApacheDate(node.updatedAt)}
+                </span>
+              )}
+              {showMetaCol && (
+                <span className="dir-cell-meta">{node.meta || ''}</span>
+              )}
             </div>
 
             {isEditMode && (
@@ -202,17 +244,39 @@ export function DirectoryListing({
                 <button
                   type="button"
                   className="dir-mini-btn"
+                  onClick={() => onMoveSibling?.(node.id, 'up')}
+                  disabled={disabled || isFirst}
+                  title="上移一项"
+                >
+                  [ ↑ ]
+                </button>
+                <button
+                  type="button"
+                  className="dir-mini-btn"
+                  onClick={() => onMoveSibling?.(node.id, 'down')}
+                  disabled={disabled || isLast}
+                  title="下移一项"
+                >
+                  [ ↓ ]
+                </button>
+                <button
+                  type="button"
+                  className="dir-mini-btn"
                   onClick={() => openRenameForm(node)}
                   disabled={disabled}
                 >
-                  [ 重命名 ]
+                  {showMetaCol ? '[ 重命名/备注 ]' : '[ 重命名 ]'}
                 </button>
                 <button
                   type="button"
                   className="dir-mini-btn"
                   onClick={() => openDeleteConfirm(node.id)}
                   disabled={disabled || cannotDelete}
-                  title={cannotDelete ? '至少保留一个根目录项' : `删除 ${node.dirName}`}
+                  title={
+                    cannotDelete
+                      ? '至少保留一个根目录项'
+                      : `删除 ${node.dirName}`
+                  }
                 >
                   [ 删除 ]
                 </button>
@@ -244,6 +308,24 @@ export function DirectoryListing({
                     maxLength={80}
                     disabled={disabled}
                     required
+                  />
+                </div>
+                <label
+                  className="dir-inline-label"
+                  htmlFor={`rename-meta-${node.id}`}
+                >
+                  目录备注（可选，如 2026 / FILM）:
+                </label>
+                <div className="dir-inline-row">
+                  <input
+                    id={`rename-meta-${node.id}`}
+                    type="text"
+                    className="dir-inline-input"
+                    value={renameMetaValue}
+                    onChange={(event) => setRenameMetaValue(event.target.value)}
+                    placeholder="留空则不显示备注"
+                    maxLength={48}
+                    disabled={disabled}
                   />
                   <button
                     type="submit"

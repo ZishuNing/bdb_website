@@ -18,19 +18,19 @@ export function ParentDirIcon({ className = 'apache-icon' }: IconProps) {
       aria-hidden="true"
     >
       {/* Arrowhead pointing left */}
-      <rect x="2" y="9" width="2" height="2" fill="#000000" />
-      <rect x="4" y="8" width="2" height="4" fill="#000000" />
-      <rect x="6" y="7" width="2" height="6" fill="#000000" />
+      <rect x="2" y="9" width="2" height="2" fill="currentColor" />
+      <rect x="4" y="8" width="2" height="4" fill="currentColor" />
+      <rect x="6" y="7" width="2" height="6" fill="currentColor" />
       {/* Curved stem coming from top-right */}
-      <rect x="8" y="9" width="5" height="2" fill="#000000" />
-      <rect x="11" y="8" width="3" height="2" fill="#000000" />
-      <rect x="12" y="6" width="3" height="3" fill="#000000" />
-      <rect x="11" y="4" width="3" height="2" fill="#000000" />
-      <rect x="9" y="3" width="3" height="2" fill="#000000" />
-      <rect x="7" y="2" width="3" height="2" fill="#000000" />
-      {/* Subtle grey anti-alias pixel accents matching classic Apache GIF */}
-      <rect x="8" y="8" width="1" height="1" fill="#555555" />
-      <rect x="13" y="9" width="1" height="1" fill="#555555" />
+      <rect x="8" y="9" width="5" height="2" fill="currentColor" />
+      <rect x="11" y="8" width="3" height="2" fill="currentColor" />
+      <rect x="12" y="6" width="3" height="3" fill="currentColor" />
+      <rect x="11" y="4" width="3" height="2" fill="currentColor" />
+      <rect x="9" y="3" width="3" height="2" fill="currentColor" />
+      <rect x="7" y="2" width="3" height="2" fill="currentColor" />
+      {/* Subtle anti-alias pixel accents matching classic Apache GIF */}
+      <rect x="8" y="8" width="1" height="1" fill="currentColor" fillOpacity="0.45" />
+      <rect x="13" y="9" width="1" height="1" fill="currentColor" fillOpacity="0.45" />
     </svg>
   );
 }

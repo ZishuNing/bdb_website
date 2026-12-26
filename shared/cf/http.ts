@@ -1,7 +1,7 @@
-const MAX_BODY_BYTES = 6 * 1024 * 1024; // 6 MB (covers ~4MB binary in base64)
+const MAX_BODY_BYTES = 9 * 1024 * 1024; // 9 MB (covers ~6MB binary in base64)
 
 export class PayloadTooLargeError extends Error {
-  constructor(message = 'Request payload too large (max ~4MB file)') {
+  constructor(message = 'Request payload too large (max ~6MB file)') {
     super(message);
     this.name = 'PayloadTooLargeError';
   }

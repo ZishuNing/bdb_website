@@ -1,5 +1,9 @@
 import { isAuthenticatedRequest } from '../../shared/cf/auth.js';
-import { base64ToBytes, saveUpload } from '../../shared/cf/github.js';
+import {
+  base64ToBytes,
+  resolveUploadExtension,
+  saveUpload,
+} from '../../shared/cf/github.js';
 import {
   PayloadTooLargeError,
   jsonResponse,
@@ -8,7 +12,7 @@ import {
 import type { CfContext } from '../../shared/cf/types.js';
 import { UploadPayloadSchema } from '../../shared/schema.js';
 
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
+const MAX_UPLOAD_BYTES = 6 * 1024 * 1024; // 6 MB
 
 export async function onRequestPost(context: CfContext): Promise<Response> {
   if (!(await isAuthenticatedRequest(context.request, context.env))) {
@@ -37,6 +41,13 @@ export async function onRequestPost(context: CfContext): Promise<Response> {
     });
   }
 
+  if (!resolveUploadExtension(parsed.data.filename, parsed.data.contentType)) {
+    return jsonResponse(400, {
+      error:
+        'Unsupported binary extension: application/octet-stream only allows .woff2, .ttf, .otf',
+    });
+  }
+
   const cleanBase64 = parsed.data.base64
     .replace(/^data:[^;]+;base64,/i, '')
     .replace(/\s+/g, '');
@@ -45,16 +56,16 @@ export async function onRequestPost(context: CfContext): Promise<Response> {
   try {
     decoded = base64ToBytes(cleanBase64);
   } catch {
-    return jsonResponse(400, { error: 'Invalid base64 image payload' });
+    return jsonResponse(400, { error: 'Invalid base64 file payload' });
   }
 
   if (decoded.byteLength === 0) {
-    return jsonResponse(400, { error: 'Empty image payload' });
+    return jsonResponse(400, { error: 'Empty file payload' });
   }
 
   if (decoded.byteLength > MAX_UPLOAD_BYTES) {
     return jsonResponse(413, {
-      error: 'Payload too large: maximum file size is 4MB',
+      error: 'Payload too large: maximum file size is 6MB',
     });
   }
 

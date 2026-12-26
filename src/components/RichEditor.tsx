@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type JSX } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
+import type { CustomFont } from '../../shared/schema';
 import { EditorToolbar } from './EditorToolbar';
 import {
   ACCEPTED_IMAGE_MIME_TYPES,
-  MAX_IMAGE_UPLOAD_BYTES,
+  MAX_UPLOAD_BYTES,
   createEditorExtensions,
 } from './editorExtensions';
 import '../styles/editor.css';
@@ -12,6 +13,11 @@ export interface RichEditorProps {
   initialHtml: string;
   onChange: (html: string) => void;
   onUploadImage: (file: File) => Promise<string>;
+  onUploadAsset?: (file: File) => Promise<string>;
+  customFonts?: readonly CustomFont[];
+  googleFonts?: readonly string[];
+  onAddGoogleFont?: (family: string) => void;
+  onAddCustomFont?: (font: CustomFont) => void;
   disabled?: boolean;
 }
 
@@ -23,6 +29,11 @@ export function RichEditor({
   initialHtml,
   onChange,
   onUploadImage,
+  onUploadAsset,
+  customFonts = [],
+  googleFonts = [],
+  onAddGoogleFont,
+  onAddCustomFont,
   disabled = false,
 }: RichEditorProps): JSX.Element {
   const [uploadingName, setUploadingName] = useState<string | null>(null);
@@ -32,12 +43,14 @@ export function RichEditor({
 
   const onChangeRef = useRef(onChange);
   const onUploadImageRef = useRef(onUploadImage);
+  const onUploadAssetRef = useRef(onUploadAsset ?? onUploadImage);
   const disabledRef = useRef(disabled);
   const lastEmittedHtmlRef = useRef<string>(initialHtml);
   const dragDepthRef = useRef(0);
 
   onChangeRef.current = onChange;
   onUploadImageRef.current = onUploadImage;
+  onUploadAssetRef.current = onUploadAsset ?? onUploadImage;
   disabledRef.current = disabled;
 
   const extensions = useMemo(() => createEditorExtensions(), []);
@@ -56,8 +69,8 @@ export function RichEditor({
       return;
     }
 
-    if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
-      setUploadError(`“${file.name || '图片'}”超过 4 MB 上传限制，请压缩后重试。`);
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setUploadError(`“${file.name || '图片'}”超过 6 MB 上传限制，请压缩后重试。`);
       return;
     }
 
@@ -105,6 +118,10 @@ export function RichEditor({
     [uploadAndInsertFile],
   );
 
+  const handleUploadAsset = useCallback(async (file: File): Promise<string> => {
+    return onUploadAssetRef.current(file);
+  }, []);
+
   const editor = useEditor({
     extensions,
     content: initialHtml,
@@ -118,6 +135,16 @@ export function RichEditor({
       attributes: {
         class: 'bdb-prose',
         spellcheck: 'true',
+      },
+      handleDOMEvents: {
+        // Prevent clicking inside <summary> from collapsing <details open> while editing
+        click: (_view, event) => {
+          const target = event.target;
+          if (target instanceof HTMLElement && target.closest('summary.bdb-details-summary')) {
+            event.preventDefault();
+          }
+          return false;
+        },
       },
       handleDrop: (view, event, _slice, moved) => {
         if (moved || disabledRef.current) return false;
@@ -226,6 +253,11 @@ export function RichEditor({
         uploadError={uploadError}
         onDismissUploadError={() => setUploadError(null)}
         onUploadFile={(file) => uploadAndInsertFile(file)}
+        onUploadAsset={handleUploadAsset}
+        customFonts={customFonts}
+        googleFonts={googleFonts}
+        onAddGoogleFont={onAddGoogleFont}
+        onAddCustomFont={onAddCustomFont}
         resetSignal={resetSignal}
       />
 
@@ -235,7 +267,7 @@ export function RichEditor({
         </div>
       )}
 
-      <div className="bdb-editor-body">
+      <div className="bdb-editor-body bdb-editor-content">
         <EditorContent editor={editor} />
       </div>
     </div>

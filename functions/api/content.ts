@@ -76,7 +76,12 @@ export async function onRequestPut(context: CfContext): Promise<Response> {
       prev.dirName !== node.dirName ||
       prev.slug !== node.slug ||
       prev.kind !== node.kind ||
-      prev.parentId !== node.parentId;
+      prev.parentId !== node.parentId ||
+      (prev.meta ?? '') !== (node.meta ?? '') ||
+      JSON.stringify(prev.pageStyle ?? null) !==
+        JSON.stringify(node.pageStyle ?? null) ||
+      JSON.stringify(prev.stickers ?? null) !==
+        JSON.stringify(node.stickers ?? null);
 
     return {
       ...node,
